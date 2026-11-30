@@ -1,8 +1,9 @@
 # Guitar Practice Cloud
 
-Portail web pour stocker et écouter ses backing tracks de guitare : comptes
-utilisateurs, profil, bibliothèque audio paginée, upload avec progression,
-lecture sécurisée et suppression.
+Portail web pour stocker, travailler et partager ses backing tracks de guitare :
+bibliothèque audio avec métadonnées musicales et trois niveaux de visibilité,
+recherche, amis, partage de pistes, fil d'activité, lecteur de travail
+(vitesse, boucle A-B, métronome, gammes) et journal de pratique.
 
 Projet réalisé dans le cadre des TP1, TP2 et TP3 d'Angular — M1 MIAGE 2026-2027,
 puis étendu en mini-projet à partir du TP4 (voir [REPORT.md](REPORT.md)).
@@ -33,7 +34,7 @@ puis étendu en mini-projet à partir du TP4 (voir [REPORT.md](REPORT.md)).
 - Suppression d'une piste avec confirmation, protection contre le double clic et notifications SnackBar.
 - Gestion d'une piste déjà supprimée ou appartenant à un autre utilisateur (`404`).
 - Barre de progression de l'upload via les événements HTTP (`reportProgress`, `observe: 'events'`).
-- 13 tests frontend (Vitest) et 7 tests backend (`node:test`), sans dépendance à MongoDB.
+- Premiers tests automatisés (13 frontend avec Vitest, 7 backend avec `node:test`), sans dépendance à MongoDB — total actuel en fin de liste.
 
 ### TP4 — Mini-projet (étape 1)
 - Visibilité des pistes : privée, amis ou publique, modifiable depuis la carte de la piste.
@@ -103,25 +104,27 @@ dans MongoDB.
 │   ├── src/
 │   │   ├── server.js          # connexion MongoDB et démarrage
 │   │   ├── app.js             # middlewares globaux, montage des routers
-│   │   ├── routes/            # auth, users, tracks, friends, activity
+│   │   ├── routes/            # auth, users, tracks, friends, activity, practice
 │   │   ├── services/          # requêtes réutilisées (amis, partages, événements d'activité)
 │   │   ├── middlewares/       # JWT, Multer
-│   │   ├── rules/             # règles métier pures (accès, validation)
-│   │   └── models/            # schémas Mongoose (User, Track, Friendship, Activity)
+│   │   ├── rules/             # règles métier pures (accès, validation, journal et séries de jours)
+│   │   └── models/            # schémas Mongoose (User, Track, Friendship, Activity, PracticeSession)
 │   ├── test/                  # tests HTTP et tests des règles métier
 │   └── test-support/          # outils des tests (évaluateur de filtres MongoDB)
 ├── frontend-starter/
 │   ├── proxy.conf.json        # redirige /api vers le backend
 │   ├── fichiers-audio-de-test/
 │   └── src/app/
-│       ├── components/        # app, login, register, profile, tracks, explore, friends, shared, activity
+│       ├── components/        # app, login, register, profile, tracks, explore, friends, shared, activity, journal
 │       ├── shared/
-│       │   ├── services/      # AuthService, TrackService, FriendService, ActivityService, SnackbarService
+│       │   ├── services/      # AuthService, TrackService, FriendService, ActivityService, PracticeService, SnackbarService
 │       │   ├── guards/        # authGuard
 │       │   ├── interceptors/  # authInterceptor
-│       │   ├── components/    # SnackBar, TrackCard, AudioPlayer, ShareDialog
-│       │   ├── utils/         # formatage et conversion des métadonnées
-│       │   └── models/        # User, Track, Friend, Activity, Page, AuthResponse
+│       │   ├── components/    # SnackBar, TrackCard, AudioPlayer, ShareDialog, Waveform,
+│       │   │                  # Metronome, ScaleViewer, PracticeLogger
+│       │   ├── utils/         # fonctions pures : formatage, couleur par genre, métronome,
+│       │   │                  # gammes, forme d'onde, boucle A-B
+│       │   └── models/        # User, Track, Friend, Activity, Practice, Page, AuthResponse
 │       └── routes.ts
 ├── API_CONTRACT.md
 ├── REPORT.md
@@ -217,7 +220,8 @@ tout accès à la base.
 | `friends-page.spec.ts` | recherche d'utilisateurs, invitations, retrait d'un ami |
 | `shared-page.spec.ts`, `activity-page.spec.ts` | listes paginées, « Voir plus », erreurs |
 | `track-card`, `share-dialog`, `audio-player` (`*.component.spec.ts`) | affichage et événements des composants partagés, téléchargement |
-| `track-format`, `friend-relation`, `activity-format`, `practice-format` (`*.spec.ts`) | fonctions de formatage pures |
+| `track-format`, `friend-relation`, `activity-format`, `practice-format`, `genre-color` (`*.spec.ts`) | fonctions de formatage pures |
+| `metronome`, `scales`, `waveform`, `practice-loop` (`*.spec.ts`) | calculs du lecteur de travail : tempo, gammes, forme d'onde, boucle A-B |
 | `practice-logger`, `journal-page`, `practice.service` | séance notée depuis le lecteur, statistiques, suppression, pagination |
 | `backend/test/api.test.js` | `401`, `400` et `404` de toutes les routes, upload refusé sans fichier orphelin |
 | `backend/test/*-rules.test.js` | accès aux pistes, recherche, amis, partage, fil d'activité, journal et séries de jours |
@@ -244,6 +248,10 @@ Toutes les routes sont préfixées par `/api`. Détails complets dans [API_CONTR
 | DELETE | `/friends/requests/:id` | JWT | `204` |
 | DELETE | `/friends/:userId` | JWT | `204` |
 | GET | `/activity?limit=10&before=…` | JWT | `200 { items, nextBefore }` |
+| POST | `/practice` (`{trackId,minutes,bpm?,speed?,note?,shared?,practicedAt?}`) | JWT | `201 PracticeSession` |
+| GET | `/practice?limit=10&before=…` | JWT | `200 { items, nextBefore }` |
+| GET | `/practice/stats?tz=…` | JWT | `200 PracticeStats` |
+| DELETE | `/practice/:id` | JWT | `204` |
 | GET | `/tracks?page=1&limit=5` | JWT | `Page<Track>` |
 | GET | `/tracks/public?page=1&limit=10` | JWT | `Page<Track>` |
 | GET | `/tracks/search?q=…&scope=…&genre=…&key=…&bpmMin=…&bpmMax=…` | JWT | `Page<Track>` |
@@ -270,6 +278,7 @@ Formats audio acceptés : MP3, WAV, OGG, M4A — 25 Mo maximum.
 ## Documents
 
 - [SUJET_ETUDIANT_TP1.md](SUJET_ETUDIANT_TP1.md), [SUJET_ETUDIANT_TP2.md](SUJET_ETUDIANT_TP2.md), [SUJET_ETUDIANT_TP3.md](SUJET_ETUDIANT_TP3.md) : sujets des TP ;
+- [REPORT.md](REPORT.md) : rapport du mini-projet (étapes, choix, bilan et résultats des tests) ;
 - [API_CONTRACT.md](API_CONTRACT.md) : contrat HTTP ;
 - [ATLAS_SETUP.md](ATLAS_SETUP.md) : configuration de MongoDB Atlas ;
 - [RAPPORT_IA_MODELE.md](RAPPORT_IA_MODELE.md) : rapport d'usage de l'assistant IA, réponses aux questions et preuves Network ;
