@@ -1,18 +1,89 @@
-# Guitar Practice Cloud
+# 🎸 Guitar Practice Cloud
 
-Portail web pour stocker, travailler et partager ses backing tracks de guitare :
-bibliothèque audio avec métadonnées musicales et trois niveaux de visibilité,
-recherche, amis, partage de pistes, fil d'activité, lecteur de travail
-(vitesse, boucle A-B, métronome, gammes) et journal de pratique.
+**Le cloud qui manque à votre ampli** : un petit réseau social de guitaristes
+pour stocker ses backing tracks, les travailler avec un vrai lecteur de
+musicien et les partager avec ses amis.
 
-Projet réalisé dans le cadre des TP1, TP2 et TP3 d'Angular — M1 MIAGE 2026-2027,
-puis étendu en mini-projet à partir du TP4 (voir [REPORT.md](REPORT.md)).
+On importe une piste avec son tempo, sa tonalité et son genre, on choisit qui
+peut l'écouter (moi seul, mes amis, tout le monde, ou quelques amis choisis),
+puis on la travaille : ralentie sans changer la hauteur, en boucle sur un
+passage difficile, avec métronome et gammes conseillées. Chaque séance peut
+être notée dans un journal de pratique et partagée dans le fil de ses amis.
 
-**Auteur :** JUNGERS Enzo (travail individuel)
+**Auteur :** JUNGERS Enzo — M1 MIAGE 2026-2027 (travail individuel)
+Projet commencé avec les TP1 à TP3 d'Angular, puis étendu en mini-projet
+à partir du TP4 (rapport détaillé : [REPORT.md](REPORT.md)).
+
+## 🎬 Vidéo de démonstration
+
+La vidéo de démonstration est jointe à la release du tag
+**[`TP456`](https://github.com/Xelovnight/AngularM1_Miage_2026_2027_TP123/releases/tag/TP456)** :
+(format `.webm`, lisible dans Chrome, Edge, Firefox ou VLC).
+
+Elle montre la connexion, l'import d'une piste avec ses métadonnées, le lecteur
+de travail, la recherche, l'ajout d'une amie, l'écoute de ses pistes, le partage
+nominatif d'une piste privée, le fil d'activité vu des deux côtés, le journal de
+pratique et la suppression.
 
 ---
 
-## Fonctionnalités
+## ✨ Points originaux
+
+### 1. Un lecteur pensé pour travailler, pas seulement pour écouter
+Tout est calculé dans le navigateur à partir du fichier déjà reçu :
+- **vitesse 50–100 % sans changer la hauteur** (`playbackRate` + `preservesPitch`) ;
+- **boucle A-B** posée en glissant sur la **forme d'onde**, décodée avec `OfflineAudioContext` ;
+- **métronome calé sur le BPM × la vitesse** (92 BPM à 75 % → 69), programmé sur
+  l'horloge Web Audio pour ne pas dériver comme un simple `setInterval` ;
+- **gammes conseillées selon la tonalité**, dessinées sur un manche SVG, avec les
+  notes bien nommées (Mi majeur en dièses, la « blue note » Eb en La blues).
+
+### 2. Un contrôle d'accès fin, vérifié côté serveur partout
+- Trois niveaux de visibilité (🔒 privé, 👥 amis, 🌐 public) et, pour une piste
+  privée, un **partage nominatif** avec certains amis, révocable à tout moment.
+- Le droit d'écoute est vérifié par le backend à chaque lecture, téléchargement
+  et recherche : une piste n'apparaît jamais à quelqu'un qui ne peut pas l'écouter.
+- Le **fil d'activité revérifie chaque événement à l'affichage** : une piste
+  redevenue privée, supprimée, ou un ami retiré disparaissent du fil.
+- Retirer un ami coupe aussi les partages dans les deux sens.
+
+### 3. Un journal de pratique qui motive
+- « Noter la séance » directement depuis le lecteur : la durée est proposée selon
+  le temps réellement passé sur la piste, le tempo joué est ajouté automatiquement.
+- Page Journal : temps total, **série de jours en cours** 🔥 et meilleure série,
+  graphique des 7 derniers jours, historique.
+- Partage facultatif dans le fil des amis (décoché par défaut).
+
+### 4. Une identité « pédalier »
+- Chaque piste est une **pédale d'effet** : couleur du boîtier selon le genre,
+  **LED** de visibilité (rouge, ambre, vert), **potards** BPM et tonalité,
+  interrupteur au pied pour lancer l'écoute.
+- Menu latéral repliable, tiroir sur mobile ; aucune page ne déborde à 375 px.
+- Accessibilité mesurée : contrastes WCAG de 4,9:1 à 14,9:1, focus clavier
+  visible, `prefers-reduced-motion` respecté, aucune information portée par la
+  couleur seule.
+
+### 5. Des règles métier testables sans base de données
+- Les règles d'accès, de recherche, d'amitié, de partage, d'activité et de
+  séries de jours sont des **fonctions pures** (`backend/src/rules/`), testées
+  sans MongoDB grâce à un petit évaluateur de filtres MongoDB écrit pour les tests.
+- **94 tests backend et 208 tests frontend**, tous au vert.
+- Deux bugs réels trouvés et corrigés avec un test qui échoue sans la correction :
+  déconnexion à chaque rechargement (dépendance circulaire `NG0200` entre
+  `AuthService` et l'intercepteur) et noms de fichiers accentués abîmés par Multer.
+
+### En chiffres
+
+| | Fin du TP3 | Fin du projet |
+|---|---|---|
+| Tests backend (`node --test`) | 7 | **94** |
+| Tests frontend (Vitest) | 13 | **208** |
+| Routes API | 9 | **26** |
+| Pages Angular | 4 | **9** |
+
+---
+
+## Fonctionnalités détaillées, étape par étape
 
 ### TP1 — Authentification et profil
 - Inscription et connexion avec formulaires réactifs et messages de validation.
