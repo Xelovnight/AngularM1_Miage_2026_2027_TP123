@@ -9,14 +9,11 @@ import { TrackCardComponent } from '../../shared/components/track-card/track-car
 import { AudioPlayerComponent } from '../../shared/components/audio-player/audio-player.component';
 import { activityIcon, describeActivity, relativeTime } from '../../shared/utils/activity-format';
 
-/** Nombre d'événements demandés à chaque chargement. */
+// Événements demandés par chargement
 export const ACTIVITY_PAGE_SIZE = 10;
 
-/**
- * Page Activité : ce que mes amis ont fait récemment (pistes publiées,
- * pistes partagées avec moi, invitations acceptées), du plus récent au plus
- * ancien, avec un bouton « Voir plus » qui suit le curseur du backend.
- */
+// Page Activité : ce que mes amis ont fait récemment, plus récent d'abord.
+// « Voir plus » → on redemande avec le curseur nextBefore du backend
 @Component({
   imports: [RouterLink, TrackCardComponent, AudioPlayerComponent],
   templateUrl: './activity-page.html',
@@ -39,18 +36,18 @@ export class ActivityPageComponent {
   readonly icon = activityIcon;
   readonly relativeTime = relativeTime;
 
-  // Requête en cours : annulée si l'utilisateur actualise avant sa réponse
+  // requête en cours : annulée si on actualise avant sa réponse
   private request?: Subscription;
 
   constructor() {
     this.load();
-    // Liste d'amis à jour pour choisir le bon message quand le fil est vide
+    // amis à jour → bon message si le fil est vide (« pas d'amis » / « rien de neuf »)
     this.friendService.refresh().subscribe({
       error: (err) => console.error('[ActivityPage] Amis indisponibles', err),
     });
   }
 
-  /** Recharge le fil depuis les événements les plus récents. */
+  // recharge depuis le début (plus récents)
   load(): void {
     this.request?.unsubscribe();
     this.loading.set(true);
@@ -59,20 +56,18 @@ export class ActivityPageComponent {
 
     this.request = this.service.feed(null, ACTIVITY_PAGE_SIZE).subscribe({
       next: (feed) => {
-        console.debug('[ActivityPage] Événements chargés :', feed.items.length);
         this.items.set(feed.items);
         this.nextBefore.set(feed.nextBefore);
         this.loading.set(false);
       },
       error: (err: { error?: { message?: string } }) => {
-        console.error('[ActivityPage] Chargement impossible', err);
         this.error.set(err.error?.message ?? "Impossible de charger l'activité de vos amis.");
         this.loading.set(false);
       },
     });
   }
 
-  /** Ajoute les événements plus anciens à la suite de la liste. */
+  // ajoute les événements plus anciens à la suite
   loadMore(): void {
     const before = this.nextBefore();
     if (!before || this.loading() || this.loadingMore()) return;
@@ -81,15 +76,13 @@ export class ActivityPageComponent {
 
     this.request = this.service.feed(before, ACTIVITY_PAGE_SIZE).subscribe({
       next: (feed) => {
-        console.debug('[ActivityPage] Événements plus anciens :', feed.items.length);
-        // Un événement déjà affiché (même date que le curseur) n'est pas dupliqué
+        // pas de doublon si un événement a la même date que le curseur
         const known = new Set(this.items().map((item) => item.id));
         this.items.update((list) => [...list, ...feed.items.filter((item) => !known.has(item.id))]);
         this.nextBefore.set(feed.nextBefore);
         this.loadingMore.set(false);
       },
       error: (err: { error?: { message?: string } }) => {
-        console.error('[ActivityPage] Chargement de la suite impossible', err);
         this.error.set(err.error?.message ?? "Impossible de charger la suite de l'activité.");
         this.loadingMore.set(false);
       },

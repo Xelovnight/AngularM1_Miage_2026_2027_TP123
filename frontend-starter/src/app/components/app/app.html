@@ -1,33 +1,88 @@
-<header>
-  <div>
-    <b>Guitar Practice Cloud</b>
-    <small>Le cloud qui manque à votre ampli</small>
-  </div>
-  <nav aria-label="Navigation principale">
-    <a routerLink="/tracks" routerLinkActive="active">Ma bibliothèque</a>
-    <a routerLink="/explore" routerLinkActive="active">Explorer</a>
-    @if (auth.token()) {
-      <a routerLink="/shared" routerLinkActive="active">Partagés avec moi</a>
-      <a routerLink="/friends" routerLinkActive="active">
-        Amis
-        @if (friends.incomingCount(); as count) {
-          <span class="nav-badge" [attr.aria-label]="count + ' invitation(s) en attente'">{{ count }}</span>
-        }
-      </a>
-      <a routerLink="/activity" routerLinkActive="active">Activité</a>
-      <a routerLink="/profile" routerLinkActive="active">
-        Profil@if (auth.currentUser(); as user) { ({{ user.name }})}
-      </a>
-      <button type="button" class="btn-logout" (click)="logout()">Déconnexion</button>
-    } @else {
-      <a routerLink="/login">Connexion</a>
-      <a routerLink="/register">Inscription</a>
-    }
-  </nav>
-</header>
+<div class="shell" [class.collapsed]="collapsed()" [class.menu-open]="menuOpen()">
+  <!-- Barre du haut : seulement sur mobile -->
+  <header class="topbar">
+    <button
+      type="button"
+      class="icon-button"
+      (click)="toggleMenu()"
+      [attr.aria-expanded]="menuOpen()"
+      aria-controls="side-menu"
+      aria-label="Ouvrir le menu"
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" /></svg>
+      @if (friends.incomingCount()) {
+        <span class="dot" aria-hidden="true"></span>
+      }
+    </button>
+    <span class="brand-name">Guitar Practice Cloud</span>
+  </header>
 
-<main>
-  <router-outlet />
-</main>
+  <!-- Fond assombri derrière le tiroir : un clic ferme le menu -->
+  @if (menuOpen()) {
+    <div class="backdrop" (click)="closeMenu()" aria-hidden="true"></div>
+  }
+
+  <aside id="side-menu" class="sidebar">
+    <div class="brand">
+      <span class="led" aria-hidden="true"></span>
+      <div class="brand-text">
+        <b>Guitar Practice Cloud</b>
+        <small>Le cloud qui manque à votre ampli</small>
+      </div>
+    </div>
+
+    <nav aria-label="Navigation principale">
+      @for (link of auth.token() ? memberLinks : guestLinks; track link.path) {
+        <a
+          [routerLink]="link.path"
+          routerLinkActive="active"
+          [attr.title]="collapsed() ? link.label : null"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="link.icon" /></svg>
+          <span class="label">{{ link.label }}</span>
+          @if (link.badge && friends.incomingCount(); as count) {
+            <span class="badge" [attr.aria-label]="count + ' invitation(s) en attente'">{{ count }}</span>
+          }
+        </a>
+      }
+    </nav>
+
+    <!-- Bas du menu : profil, déconnexion, repli -->
+    <div class="sidebar-footer">
+      @if (auth.token()) {
+        <a
+          routerLink="/profile"
+          routerLinkActive="active"
+          [attr.title]="collapsed() ? 'Profil' : null"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="icons.profile" /></svg>
+          <span class="label">{{ auth.currentUser()?.name ?? 'Profil' }}</span>
+        </a>
+        <button
+          type="button"
+          class="nav-button logout"
+          (click)="logout()"
+          [attr.title]="collapsed() ? 'Déconnexion' : null"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="icons.logout" /></svg>
+          <span class="label">Déconnexion</span>
+        </button>
+      }
+      <button
+        type="button"
+        class="nav-button collapse-toggle"
+        (click)="toggleCollapsed()"
+        [attr.aria-label]="collapsed() ? 'Déplier le menu' : 'Replier le menu'"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
+        <span class="label">Replier</span>
+      </button>
+    </div>
+  </aside>
+
+  <main>
+    <router-outlet />
+  </main>
+</div>
 
 <app-snackbar />

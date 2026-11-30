@@ -9,15 +9,12 @@ import { SnackbarService } from '../../shared/services/snackbar.service';
 import { relationOf } from '../../shared/utils/friend-relation';
 import { formatDate } from '../../shared/utils/track-format';
 
-/** Délai entre la dernière frappe et la recherche d'utilisateurs. */
+// Attente après la dernière frappe avant de chercher
 export const USER_SEARCH_DEBOUNCE_MS = 300;
 const USER_SEARCH_MIN_LENGTH = 2;
 
-/**
- * Page Amis : rechercher et inviter des utilisateurs, répondre aux
- * invitations reçues, annuler celles envoyées et retirer des amis.
- * Après chaque action, la vue d'ensemble est rechargée depuis le backend.
- */
+// Page Amis : chercher / inviter, accepter / refuser, annuler, retirer un ami.
+// Après chaque action on recharge la vue depuis le backend (source de vérité).
 @Component({
   imports: [ReactiveFormsModule],
   templateUrl: './friends-page.html',
@@ -27,15 +24,15 @@ export class FriendsPageComponent {
   private readonly service = inject(FriendService);
   private readonly snackbar = inject(SnackbarService);
 
-  // La vue d'ensemble est partagée avec la barre de navigation (badge).
+  // signal du service, partagé avec la navigation (badge d'invitations)
   readonly overview = this.service.overview;
   readonly loading = signal(false);
   readonly error = signal('');
 
-  // Identifiant (amitié ou utilisateur) dont une action est en cours
+  // id (amitié ou utilisateur) dont l'action est en cours → anti double-clic
   readonly busyId = signal<string | null>(null);
 
-  // Recherche d'utilisateurs à inviter
+  // recherche d'utilisateurs à inviter
   readonly userQuery = new FormControl('', { nonNullable: true });
   readonly results = signal<PublicUser[]>([]);
   readonly searching = signal(false);
@@ -58,25 +55,15 @@ export class FriendsPageComponent {
     this.error.set('');
 
     this.service.refresh().subscribe({
-      next: (overview) => {
-        console.debug(
-          '[FriendsPage] Vue chargée :',
-          overview.friends.length,
-          'ami(s),',
-          overview.incoming.length,
-          'invitation(s) reçue(s)',
-        );
-        this.loading.set(false);
-      },
+      next: () => this.loading.set(false),
       error: (err: HttpErrorResponse) => {
-        console.error('[FriendsPage] Chargement impossible', err);
         this.error.set(err.error?.message ?? 'Impossible de charger vos amis.');
         this.loading.set(false);
       },
     });
   }
 
-  /** Recherche d'utilisateurs (au moins 2 caractères) ; la requête précédente est annulée. */
+  // min 2 caractères ; la recherche précédente est annulée
   searchUsers(): void {
     const q = this.userQuery.value.trim();
     this.searchRequest?.unsubscribe();
@@ -92,13 +79,11 @@ export class FriendsPageComponent {
     this.searching.set(true);
     this.searchRequest = this.service.searchUsers(q).subscribe({
       next: (users) => {
-        console.debug('[FriendsPage] Utilisateurs trouvés :', users.length);
         this.results.set(users);
         this.searchedFor.set(q);
         this.searching.set(false);
       },
       error: (err: HttpErrorResponse) => {
-        console.error('[FriendsPage] Recherche impossible', err);
         this.results.set([]);
         this.searchError.set(err.error?.message ?? 'Recherche impossible.');
         this.searching.set(false);
@@ -118,7 +103,7 @@ export class FriendsPageComponent {
     );
   }
 
-  /** Accepte l'invitation correspondant à un résultat de recherche. */
+  // bouton « Accepter » dans les résultats de recherche
   acceptFrom(user: PublicUser): void {
     const request = this.overview().incoming.find((r) => r.user.id === user.id);
     if (request) this.accept(request);
@@ -161,11 +146,8 @@ export class FriendsPageComponent {
     );
   }
 
-  /**
-   * Exécute une action sur une amitié : protection anti double-clic,
-   * notification, puis rechargement de la vue (même en cas d'échec, pour
-   * resynchroniser une invitation déjà traitée ailleurs).
-   */
+  // Code commun à toutes les actions : anti double-clic → requête → message → rechargement.
+  // On recharge même en cas d'erreur (invitation déjà traitée dans un autre onglet...)
   private run<T>(
     id: string,
     action: () => Observable<T>,
@@ -176,13 +158,11 @@ export class FriendsPageComponent {
 
     action().subscribe({
       next: (result) => {
-        console.debug('[FriendsPage] Action réussie pour', id);
         this.busyId.set(null);
         this.snackbar.showSuccess(successMessage(result));
         this.load();
       },
       error: (err: HttpErrorResponse) => {
-        console.error('[FriendsPage] Action impossible pour', id, err);
         this.busyId.set(null);
         this.snackbar.showError(err.error?.message ?? 'Action impossible.');
         this.load();

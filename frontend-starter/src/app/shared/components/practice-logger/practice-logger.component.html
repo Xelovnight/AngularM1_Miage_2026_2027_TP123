@@ -1,0 +1,28 @@
+<form class="logger" [formGroup]="form" (ngSubmit)="save()" aria-label="Noter la séance">
+  <span class="practice-label">Séance</span>
+
+  <label class="field-minutes">
+    <span class="sr-only">Durée en minutes</span>
+    <input type="number" formControlName="minutes" [min]="minutesMin" [max]="minutesMax" />
+    <span aria-hidden="true">min</span>
+  </label>
+
+  <input
+    class="field-note"
+    type="text"
+    formControlName="note"
+    [maxlength]="noteMax"
+    placeholder="Note : solo mesures 9-12…"
+    aria-label="Note sur la séance"
+  />
+
+  <label class="field-shared">
+    <input type="checkbox" formControlName="shared" />
+    Partager avec mes amis
+  </label>
+
+  <button type="submit" class="btn-save" [disabled]="form.invalid || saving()">
+    {{ saving() ? 'Enregistrement…' : 'Noter la séance' }}
+  </button>
+  <a routerLink="/journal" class="journal-link">Mon journal →</a>
+</form>

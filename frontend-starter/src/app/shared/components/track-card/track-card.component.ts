@@ -1,4 +1,4 @@
-import { Component, effect, input, output } from '@angular/core';
+import { Component, computed, effect, input, output } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { PublicUser } from '../../models/friend.model';
 import {
@@ -17,15 +17,14 @@ import {
   toTrackMetadata,
   visibilityOption,
 } from '../../utils/track-format';
+import { genreColor } from '../../utils/genre-color';
 
-/**
- * Carte d'une piste : titre, métadonnées musicales, badge de visibilité.
- * Le composant n'appelle pas l'API : il émet des événements et c'est la page
- * parente qui décide quoi faire (lecture, suppression, modification).
- * Les commandes de modification ne s'affichent que si `owned` est vrai.
- */
+// Carte d'une piste, réutilisée sur toutes les pages.
+// Composant "présentation" : pas d'appel API. Il reçoit des input() et émet des output(),
+// la page parente décide quoi faire. Boutons de modification seulement si owned.
 @Component({
   selector: 'app-track-card',
+  host: { '[class.wide]': 'editing()' }, // en édition, la pédale prend toute la largeur de la grille
   imports: [ReactiveFormsModule],
   templateUrl: './track-card.component.html',
   styleUrl: './track-card.component.css',
@@ -38,10 +37,8 @@ export class TrackCardComponent {
   readonly editing = input(false);
   readonly busy = input(false);
   readonly deleting = input(false);
-  /** Tags affichés comme boutons (ex. Explorer : clic = recherche par tag). */
-  readonly clickableTags = input(false);
-  /** Propriétaire : amis destinataires d'un partage nominatif (avec leur nom). */
-  readonly shareTargets = input<PublicUser[]>([]);
+  readonly clickableTags = input(false); // Explorer : clic sur un tag = recherche
+  readonly shareTargets = input<PublicUser[]>([]); // amis avec qui la piste est partagée
 
   readonly play = output<Track>();
   readonly remove = output<Track>();
@@ -51,6 +48,10 @@ export class TrackCardComponent {
   readonly tagClick = output<string>();
   readonly share = output<Track>();
   readonly unshare = output<PublicUser>();
+
+  // couleur du boîtier selon le genre + visibilité (privé par défaut) pour la LED
+  readonly pedalColor = computed(() => genreColor(this.track().genre));
+  readonly visibility = computed(() => this.track().visibility ?? 'private');
 
   readonly visibilityOptions = VISIBILITY_OPTIONS;
   readonly musicalKeys = MUSICAL_KEYS;
@@ -71,7 +72,7 @@ export class TrackCardComponent {
   });
 
   constructor() {
-    // À l'ouverture du mode édition, le formulaire reprend les valeurs actuelles.
+    // mode édition ouvert → formulaire rempli avec les valeurs actuelles
     effect(() => {
       if (!this.editing()) return;
       const track = this.track();
@@ -85,6 +86,7 @@ export class TrackCardComponent {
     });
   }
 
+  // le select de visibilité enregistre directement
   changeVisibility(event: Event): void {
     const visibility = (event.target as HTMLSelectElement).value as Visibility;
     if (visibility !== this.track().visibility) this.save.emit({ visibility });

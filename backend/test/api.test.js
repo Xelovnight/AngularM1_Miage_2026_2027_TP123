@@ -331,3 +331,43 @@ test("contrat : 400 sur un fil d'activité avec limit ou before invalides", asyn
     assert.equal(r.status, 400, query);
   }
 });
+
+test("sécurité : 401 sur le journal de pratique sans jeton", async () => {
+  for (const [method, url] of [["GET", "/api/practice"], ["GET", "/api/practice/stats"], ["POST", "/api/practice"]]) {
+    const r = await fetch(base + url, { method });
+    assert.equal(r.status, 401, `${method} ${url}`);
+  }
+});
+
+test("contrat : journal de pratique, erreurs renvoyées avant MongoDB", async () => {
+  const headers = { Authorization: `Bearer ${await fakeUserToken()}`, "Content-Type": "application/json" };
+  const post = (body) => fetch(base + "/api/practice", { method: "POST", headers, body: JSON.stringify(body) });
+
+  assert.equal((await post({ trackId: "6720a0000000000000000000", minutes: 0 })).status, 400);
+  // piste mal formée : même réponse qu'une piste inexistante
+  assert.equal((await post({ trackId: "abc", minutes: 20 })).status, 404);
+  assert.equal((await fetch(`${base}/api/practice/stats?tz=abc`, { headers })).status, 400);
+  assert.equal((await fetch(`${base}/api/practice?limit=0`, { headers })).status, 400);
+  assert.equal((await fetch(`${base}/api/practice/abc`, { method: "DELETE", headers })).status, 404);
+});
+
+test("upload : un nom de fichier accentué reste intact (Multer en UTF-8)", async () => {
+  const { default: express } = await import("express");
+  const { upload, removeUploadedFile } = await import("../src/middlewares/upload.js");
+
+  // mini-appli : seulement Multer, renvoie le nom lu puis efface le fichier
+  const app = express();
+  app.post("/echo", upload.single("audio"), async (req, res) => {
+    await removeUploadedFile(req.file.filename);
+    res.json({ name: req.file.originalname });
+  });
+  const echo = app.listen(0);
+  await new Promise((r) => echo.once("listening", r));
+
+  const form = new FormData();
+  form.append("audio", new Blob(["x"], { type: "audio/mpeg" }), "Riff en Ré – été.mp3");
+  const r = await fetch(`http://127.0.0.1:${echo.address().port}/echo`, { method: "POST", body: form });
+  echo.close();
+
+  assert.equal((await r.json()).name, "Riff en Ré – été.mp3");
+});

@@ -1,11 +1,12 @@
 import { Activity } from '../models/activity.model';
 import { formatDate } from './track-format';
+import { formatMinutes } from './practice-format';
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-/** Phrase displayed after the friend's name, e.g. « a publié « Solo » ». */
+// Phrase affichée après le nom de l'ami, ex. « a publié « Solo » pour ses amis »
 export function describeActivity(activity: Activity): string {
   const title = activity.track ? `« ${activity.track.title} »` : '';
   switch (activity.type) {
@@ -17,10 +18,12 @@ export function describeActivity(activity: Activity): string {
       return `vous a partagé ${title}`;
     case 'friend_accepted':
       return 'a accepté votre invitation, vous êtes maintenant amis';
+    case 'practice_logged':
+      return `a travaillé ${formatMinutes(activity.minutes ?? 0)} sur ${title}`;
   }
 }
 
-/** Icon shown in front of an event. */
+// Icône devant l'événement
 export function activityIcon(activity: Activity): string {
   switch (activity.type) {
     case 'track_published':
@@ -29,10 +32,12 @@ export function activityIcon(activity: Activity): string {
       return '🔗';
     case 'friend_accepted':
       return '🤝';
+    case 'practice_logged':
+      return '⏱️';
   }
 }
 
-/** « à l'instant », « il y a 5 min », « il y a 3 h », « hier », « il y a 4 j », puis la date. */
+// Date relative : « à l'instant », « il y a 5 min », « hier »... puis la date
 export function relativeTime(dateStr: string, now: Date = new Date()): string {
   const elapsed = now.getTime() - new Date(dateStr).getTime();
   if (Number.isNaN(elapsed)) return '';

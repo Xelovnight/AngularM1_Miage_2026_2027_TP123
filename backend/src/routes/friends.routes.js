@@ -2,7 +2,7 @@ import { Router } from "express";
 import mongoose from "mongoose";
 import { Friendship } from "../models/Friendship.js";
 import { User } from "../models/User.js";
-import { auth } from "../middlewares/auth.js";
+import { auth, validId } from "../middlewares/auth.js";
 import { removeSharesBetween } from "../services/friendships.js";
 import { recordActivity } from "../services/activity.js";
 import {
@@ -13,174 +13,100 @@ import {
   friendshipPairKey,
 } from "../rules/friends.js";
 
-/** Routes du réseau d'amis (préfixe /api/friends). Toutes exigent un JWT. */
+// Routes /api/friends : toutes protégées par le JWT.
+// Une amitié = 1 document Friendship (requester → recipient), "pending" puis "accepted".
 export const friendsRouter = Router();
 friendsRouter.use(auth);
 
-/** Un identifiant mal formé ne peut correspondre à rien : 404 direct. */
-function rejectInvalidId(id, res, message) {
-  if (mongoose.isValidObjectId(id)) return false;
-  console.warn(`[friends] Identifiant invalide : ${id}`);
-  res.status(404).json({ message });
-  return true;
+const requestId = validId("id", "Invitation inconnue");
+
+// Passe une invitation à "accepted" + événement dans le fil de l'autre
+async function acceptFriendship(friendship, userId) {
+  friendship.status = "accepted";
+  friendship.acceptedAt = new Date();
+  await friendship.save();
+  await recordActivity({ actorId: userId, type: "friend_accepted", targetId: friendship.requester });
 }
 
-/**
- * Vue d'ensemble pour la page Amis : amis confirmés, invitations reçues et
- * invitations envoyées. Seuls l'identifiant et le nom des autres utilisateurs
- * sont renvoyés, jamais leur email.
- */
-friendsRouter.get("/", async (req, res, next) => {
-  try {
-    const friendships = await Friendship.find({
-      $or: [{ requester: req.auth.sub }, { recipient: req.auth.sub }],
-    })
-      .populate("requester", "name")
-      .populate("recipient", "name")
-      .lean();
+// Page Amis : amis confirmés + invitations reçues + invitations envoyées.
+// On ne renvoie que id + nom des autres (jamais leur email).
+friendsRouter.get("/", async (req, res) => {
+  const friendships = await Friendship.find({
+    $or: [{ requester: req.auth.sub }, { recipient: req.auth.sub }],
+  })
+    .populate("requester", "name")
+    .populate("recipient", "name")
+    .lean();
 
-    const overview = classifyFriendships(friendships, req.auth.sub);
-    console.log(
-      `[friends] Vue de ${req.auth.sub} : ${overview.friends.length} ami(s), ` +
-        `${overview.incoming.length} reçue(s), ${overview.outgoing.length} envoyée(s)`,
-    );
-    res.json(overview);
-  } catch (error) {
-    console.error("[friends] Erreur de lecture des amitiés", error);
-    next(error);
-  }
+  res.json(classifyFriendships(friendships, req.auth.sub));
 });
 
-/**
- * Invite un utilisateur. Si celui-ci m'avait déjà invité, l'invitation
- * croisée vaut acceptation : nous devenons amis immédiatement.
- */
-friendsRouter.post("/requests", async (req, res, next) => {
-  try {
-    const recipientId = req.body?.userId;
-    if (typeof recipientId !== "string") {
-      console.warn("[friends] Invitation sans userId");
-      return res.status(400).json({ message: "userId requis" });
-    }
-    if (rejectInvalidId(recipientId, res, "Utilisateur inconnu")) return;
-
-    // S'inviter soi-même est refusé par decideInvitation sans interroger MongoDB.
-    const existing =
-      recipientId === String(req.auth.sub)
-        ? null
-        : await Friendship.findOne({ pairKey: friendshipPairKey(req.auth.sub, recipientId) });
-    const decision = decideInvitation(existing, req.auth.sub, recipientId);
-
-    if (decision.action === "reject") {
-      console.warn(`[friends] Invitation refusée : ${decision.message}`);
-      return res.status(decision.status).json({ message: decision.message });
-    }
-
-    if (decision.action === "accept") {
-      existing.status = "accepted";
-      existing.acceptedAt = new Date();
-      await existing.save();
-      console.log(`[friends] Invitation croisée : ${existing.id} acceptée`);
-      // J'accepte implicitement l'invitation de l'autre : il le verra dans son fil.
-      await recordActivity({
-        actorId: req.auth.sub,
-        type: "friend_accepted",
-        targetId: existing.requester,
-      });
-      return res.json({ friendshipId: existing.id, status: "accepted" });
-    }
-
-    if (!(await User.exists({ _id: recipientId }))) {
-      console.warn(`[friends] Destinataire inconnu : ${recipientId}`);
-      return res.status(404).json({ message: "Utilisateur inconnu" });
-    }
-
-    const friendship = await Friendship.create({
-      requester: req.auth.sub,
-      recipient: recipientId,
-    });
-    console.log(`[friends] Invitation ${friendship.id} : ${req.auth.sub} -> ${recipientId}`);
-    res.status(201).json({ friendshipId: friendship.id, status: "pending" });
-  } catch (error) {
-    console.error("[friends] Erreur pendant l'invitation", error);
-    next(error);
+// Inviter quelqu'un.
+// Cas spécial : s'il m'avait déjà invité → invitation croisée = on devient amis direct.
+friendsRouter.post("/requests", async (req, res) => {
+  const recipientId = req.body?.userId;
+  if (typeof recipientId !== "string") return res.status(400).json({ message: "userId requis" });
+  if (!mongoose.isValidObjectId(recipientId)) {
+    return res.status(404).json({ message: "Utilisateur inconnu" });
   }
+
+  // une seule relation possible par paire (pairKey = les 2 ids triés)
+  const isSelf = recipientId === String(req.auth.sub);
+  const existing = isSelf
+    ? null
+    : await Friendship.findOne({ pairKey: friendshipPairKey(req.auth.sub, recipientId) });
+
+  // decideInvitation (règle pure) : reject / accept / create
+  const decision = decideInvitation(existing, req.auth.sub, recipientId);
+
+  if (decision.action === "reject") {
+    return res.status(decision.status).json({ message: decision.message });
+  }
+
+  if (decision.action === "accept") {
+    await acceptFriendship(existing, req.auth.sub);
+    return res.json({ friendshipId: existing.id, status: "accepted" });
+  }
+
+  if (!(await User.exists({ _id: recipientId }))) {
+    return res.status(404).json({ message: "Utilisateur inconnu" });
+  }
+  const friendship = await Friendship.create({ requester: req.auth.sub, recipient: recipientId });
+  res.status(201).json({ friendshipId: friendship.id, status: "pending" });
 });
 
-/** Le destinataire accepte une invitation en attente. */
-friendsRouter.post("/requests/:id/accept", async (req, res, next) => {
-  try {
-    if (rejectInvalidId(req.params.id, res, "Invitation inconnue")) return;
-
-    const friendship = await Friendship.findById(req.params.id);
-    if (!canAccept(friendship, req.auth.sub)) {
-      console.warn(`[friends] Acceptation impossible : ${req.params.id}`);
-      return res.status(404).json({ message: "Invitation inconnue" });
-    }
-
-    friendship.status = "accepted";
-    friendship.acceptedAt = new Date();
-    await friendship.save();
-    console.log(`[friends] Invitation acceptée : ${friendship.id}`);
-    await recordActivity({
-      actorId: req.auth.sub,
-      type: "friend_accepted",
-      targetId: friendship.requester,
-    });
-    res.json({ friendshipId: friendship.id, status: "accepted" });
-  } catch (error) {
-    console.error("[friends] Erreur pendant l'acceptation", error);
-    next(error);
+// Accepter une invitation (seulement celui qui l'a reçue)
+friendsRouter.post("/requests/:id/accept", requestId, async (req, res) => {
+  const friendship = await Friendship.findById(req.params.id);
+  if (!canAccept(friendship, req.auth.sub)) {
+    return res.status(404).json({ message: "Invitation inconnue" });
   }
+
+  await acceptFriendship(friendship, req.auth.sub);
+  res.json({ friendshipId: friendship.id, status: "accepted" });
 });
 
-/** Refuse (destinataire) ou annule (expéditeur) une invitation en attente. */
-friendsRouter.delete("/requests/:id", async (req, res, next) => {
-  try {
-    if (rejectInvalidId(req.params.id, res, "Invitation inconnue")) return;
-
-    const friendship = await Friendship.findById(req.params.id);
-    if (!canDeleteRequest(friendship, req.auth.sub)) {
-      console.warn(`[friends] Suppression d'invitation impossible : ${req.params.id}`);
-      return res.status(404).json({ message: "Invitation inconnue" });
-    }
-
-    await friendship.deleteOne();
-    console.log(`[friends] Invitation supprimée par ${req.auth.sub} : ${friendship.id}`);
-    res.status(204).end();
-  } catch (error) {
-    console.error("[friends] Erreur de suppression d'invitation", error);
-    next(error);
+// Refuser (destinataire) ou annuler (expéditeur) une invitation
+friendsRouter.delete("/requests/:id", requestId, async (req, res) => {
+  const friendship = await Friendship.findById(req.params.id);
+  if (!canDeleteRequest(friendship, req.auth.sub)) {
+    return res.status(404).json({ message: "Invitation inconnue" });
   }
+
+  await friendship.deleteOne();
+  res.status(204).end();
 });
 
-/**
- * Retire un ami. Les pistes "friends" et les partages de cette personne
- * deviennent aussitôt inaccessibles : canReadTrack exige une amitié active.
- * Les partages nominatifs entre les deux utilisateurs sont aussi supprimés.
- */
-friendsRouter.delete("/:userId", async (req, res, next) => {
-  try {
-    if (rejectInvalidId(req.params.userId, res, "Ami inconnu")) return;
+// Retirer un ami.
+// → ses pistes "friends" deviennent inaccessibles tout de suite (canReadTrack vérifie l'amitié)
+// → les partages nominatifs entre nous deux sont supprimés
+friendsRouter.delete("/:userId", validId("userId", "Ami inconnu"), async (req, res) => {
+  const friendship = await Friendship.findOneAndDelete({
+    pairKey: friendshipPairKey(req.auth.sub, req.params.userId),
+    status: "accepted",
+  });
+  if (!friendship) return res.status(404).json({ message: "Ami inconnu" });
 
-    const friendship = await Friendship.findOneAndDelete({
-      pairKey: friendshipPairKey(req.auth.sub, req.params.userId),
-      status: "accepted",
-    });
-
-    if (!friendship) {
-      console.warn(`[friends] Pas d'amitié avec ${req.params.userId}`);
-      return res.status(404).json({ message: "Ami inconnu" });
-    }
-
-    const removedShares = await removeSharesBetween(req.auth.sub, req.params.userId);
-    console.log(
-      `[friends] Amitié supprimée : ${req.auth.sub} / ${req.params.userId} ` +
-        `(partage retiré sur ${removedShares} piste(s))`,
-    );
-    res.status(204).end();
-  } catch (error) {
-    console.error("[friends] Erreur de suppression d'ami", error);
-    next(error);
-  }
+  await removeSharesBetween(req.auth.sub, req.params.userId);
+  res.status(204).end();
 });

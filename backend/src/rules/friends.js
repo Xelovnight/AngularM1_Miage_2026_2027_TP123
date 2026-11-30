@@ -1,59 +1,37 @@
-/*
- * Règles métier des amitiés, écrites sous forme de fonctions pures (aucune
- * dépendance à Express ou MongoDB) pour être testées directement.
- *
- * Une amitié est un document unique par paire d'utilisateurs :
- * - status "pending"  : `requester` a invité `recipient`, qui n'a pas répondu ;
- * - status "accepted" : les deux utilisateurs sont amis.
- * Refuser, annuler ou supprimer une amitié supprime le document.
- */
+// Règles métier des amitiés = fonctions pures.
+// Une amitié = 1 document par paire d'utilisateurs :
+//   "pending"  → requester a invité recipient, pas encore de réponse
+//   "accepted" → ils sont amis
+// Refuser, annuler ou retirer un ami = supprimer le document.
+import { idOf, sameId } from "./ids.js";
 
 export const FRIENDSHIP_STATUSES = ["pending", "accepted"];
 
-/** Compare deux identifiants, qu'ils soient des chaînes ou des ObjectId. */
-function sameId(a, b) {
-  return a != null && b != null && String(a) === String(b);
-}
-
-/** Identifiant d'un champ éventuellement peuplé ({ _id, name }). */
-function idOf(value) {
-  return value && typeof value === "object" && "_id" in value ? value._id : value;
-}
-
-/**
- * Clé unique d'une paire, indépendante du sens : A→B et B→A donnent la même
- * clé. Un index unique sur cette clé empêche deux invitations croisées.
- */
+// Même clé pour A→B et B→A : l'index unique bloque les doublons
 export function friendshipPairKey(a, b) {
   return [String(a), String(b)].sort().join(":");
 }
 
-/** L'autre membre de l'amitié, vu depuis `userId`. */
+// L'autre personne de l'amitié, vue depuis userId
 export function otherMember(friendship, userId) {
-  return sameId(idOf(friendship.requester), userId) ? friendship.recipient : friendship.requester;
+  return sameId(friendship.requester, userId) ? friendship.recipient : friendship.requester;
 }
 
-/** Vrai si `userId` est l'un des deux membres. */
-export function isMember(friendship, userId) {
-  return (
-    sameId(idOf(friendship.requester), userId) || sameId(idOf(friendship.recipient), userId)
-  );
+function isMember(friendship, userId) {
+  return sameId(friendship.requester, userId) || sameId(friendship.recipient, userId);
 }
 
-/** Identifiants des amis confirmés de `userId` (sert au contrôle d'accès des pistes). */
+// Ids de mes amis confirmés (utilisés partout pour le contrôle d'accès)
 export function friendIdsFrom(friendships, userId) {
   return friendships
     .filter((f) => f.status === "accepted" && isMember(f, userId))
     .map((f) => idOf(otherMember(f, userId)));
 }
 
-/**
- * Décide quoi faire quand `requesterId` invite `recipientId`, sachant
- * l'amitié `existing` entre eux (ou null). Retourne :
- * - { action: "create" }  : nouvelle invitation ;
- * - { action: "accept" }  : l'autre m'avait déjà invité, on devient amis ;
- * - { action: "reject", status, message } : invitation impossible.
- */
+// Que faire quand requesterId invite recipientId ?
+//   create → nouvelle invitation
+//   accept → l'autre m'avait déjà invité : on devient amis direct
+//   reject → impossible (avec le code HTTP et le message)
 export function decideInvitation(existing, requesterId, recipientId) {
   if (sameId(requesterId, recipientId)) {
     return { action: "reject", status: 400, message: "Impossible de s'inviter soi-même" };
@@ -62,55 +40,39 @@ export function decideInvitation(existing, requesterId, recipientId) {
   if (existing.status === "accepted") {
     return { action: "reject", status: 409, message: "Vous êtes déjà amis" };
   }
-  if (sameId(idOf(existing.requester), requesterId)) {
+  if (sameId(existing.requester, requesterId)) {
     return { action: "reject", status: 409, message: "Invitation déjà envoyée" };
   }
-  // Invitation croisée : la personne invitée m'avait déjà invité.
   return { action: "accept" };
 }
 
-/** Seul le destinataire d'une invitation en attente peut l'accepter. */
+// Seul le destinataire accepte une invitation en attente
 export function canAccept(friendship, userId) {
-  return (
-    !!friendship &&
-    friendship.status === "pending" &&
-    sameId(idOf(friendship.recipient), userId)
-  );
+  return friendship?.status === "pending" && sameId(friendship.recipient, userId);
 }
 
-/**
- * Une invitation en attente peut être supprimée par ses deux membres :
- * le destinataire la refuse, l'expéditeur l'annule.
- */
+// Les deux peuvent supprimer une invitation en attente (refuser / annuler)
 export function canDeleteRequest(friendship, userId) {
-  return !!friendship && friendship.status === "pending" && isMember(friendship, userId);
+  return friendship?.status === "pending" && isMember(friendship, userId);
 }
 
-/** Forme publique d'un utilisateur : jamais d'email dans les listes d'amis. */
+// Un autre utilisateur = { id, name } seulement, jamais son email
 function publicUser(user) {
-  return user && typeof user === "object" && "name" in user
-    ? { id: String(user._id), name: user.name }
-    : { id: String(user), name: null };
+  return { id: idOf(user), name: user?.name ?? null };
 }
 
-/**
- * Range les amitiés de `userId` en trois listes pour la page Amis :
- * amis confirmés, invitations reçues, invitations envoyées.
- * `requester` et `recipient` sont normalement peuplés avec { _id, name }.
- */
+// Range mes amitiés en 3 listes pour la page Amis.
+// (requester et recipient sont "peuplés" avec leur nom)
 export function classifyFriendships(friendships, userId) {
   const overview = { friends: [], incoming: [], outgoing: [] };
 
   for (const f of friendships) {
     if (!isMember(f, userId)) continue;
-    const entry = {
-      friendshipId: String(f._id),
-      user: publicUser(otherMember(f, userId)),
-    };
+    const entry = { friendshipId: idOf(f._id), user: publicUser(otherMember(f, userId)) };
 
     if (f.status === "accepted") {
       overview.friends.push({ ...entry, since: f.acceptedAt ?? f.updatedAt ?? null });
-    } else if (sameId(idOf(f.recipient), userId)) {
+    } else if (sameId(f.recipient, userId)) {
       overview.incoming.push({ ...entry, createdAt: f.createdAt ?? null });
     } else {
       overview.outgoing.push({ ...entry, createdAt: f.createdAt ?? null });
@@ -121,7 +83,7 @@ export function classifyFriendships(friendships, userId) {
   return overview;
 }
 
-/** Valide le texte de recherche d'utilisateurs (2 à 50 caractères). */
+// Recherche d'utilisateurs : 2 à 50 caractères
 export function parseUserSearch(raw) {
   if (typeof raw !== "string") return { error: "Paramètre q requis" };
   const q = raw.trim();

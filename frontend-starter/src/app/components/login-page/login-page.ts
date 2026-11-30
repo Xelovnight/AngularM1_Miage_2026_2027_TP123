@@ -13,6 +13,7 @@ export class LoginPageComponent {
   private readonly router = inject(Router);
 
   readonly error = signal('');
+  // pré-rempli avec le compte de démo
   readonly form = new FormGroup({
     email: new FormControl('demo@example.com', {
       nonNullable: true,
@@ -27,12 +28,8 @@ export class LoginPageComponent {
   submit(): void {
     const values = this.form.getRawValue();
     this.auth.login(values.email, values.password).subscribe({
-      next: () => {
-        console.debug('[LoginPage] Connexion réussie');
-        void this.router.navigateByUrl('/tracks');
-      },
+      next: () => void this.router.navigateByUrl('/tracks'), // le service a déjà stocké le token
       error: (error: { error?: { message?: string } }) => {
-        console.error('[LoginPage] Échec de connexion', error);
         this.error.set(error.error?.message ?? 'Erreur de connexion');
       },
     });

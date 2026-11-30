@@ -8,11 +8,8 @@ export interface SnackbarMessage {
   type: SnackbarType;
 }
 
-/**
- * Service de gestion des notifications SnackBar/Toast.
- * Permet d'émettre des messages temporaires de succès ou d'erreur
- * depuis n'importe quel composant ou service.
- */
+// Petites notifications temporaires (succès / erreur), appelables de partout.
+// Chaque message disparaît tout seul après durationMs.
 @Injectable({ providedIn: 'root' })
 export class SnackbarService {
   private nextId = 0;

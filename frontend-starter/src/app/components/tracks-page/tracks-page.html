@@ -9,7 +9,7 @@
     <!-- Formulaire d'upload multipart -->
     <article class="card upload-card">
       <h2>Importer un morceau</h2>
-      
+
       <label>
         Titre du morceau
         <input [formControl]="title" placeholder="Ex: Blues en La mineur" />
@@ -65,21 +65,13 @@
         <p class="field-error">{{ fileError() }}</p>
       }
 
-      @if (uploadState() === 'uploading' && uploadProgress() !== null) {
+      @if (uploading() && uploadProgress() !== null) {
         <div class="progress-container">
           <div class="progress-bar-wrap">
             <div class="progress-bar-fill" [style.width.%]="uploadProgress()"></div>
           </div>
           <span class="progress-label">{{ uploadProgress() }}% envoyé</span>
         </div>
-      }
-
-      @if (uploadError()) {
-        <p class="error">{{ uploadError() }}</p>
-      }
-
-      @if (uploadSuccess()) {
-        <p class="success">{{ uploadSuccess() }}</p>
       }
 
       <button

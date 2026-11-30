@@ -5,7 +5,7 @@
 .header-row {
   margin-bottom: 1.2rem;
   padding-bottom: 0.8rem;
-  border-bottom: 1px solid #e1ebe7;
+  border-bottom: 1px solid var(--border-soft);
 }
 
 .header-row h2 {
@@ -14,15 +14,15 @@
 
 .btn-refresh {
   background: transparent;
-  color: #1d755e;
-  border: 1px solid #b8cbc5;
+  color: var(--accent);
+  border: 1px solid var(--border);
   padding: 0.4rem 0.8rem;
   border-radius: 6px;
   font-size: 0.85rem;
 }
 
 .btn-refresh:hover:not(:disabled) {
-  background: #eef5f2;
+  background: var(--surface-2);
 }
 
 /* Fil : une ligne de texte par événement, suivie de la carte de la piste */
@@ -40,11 +40,15 @@
   flex-direction: column;
   gap: 0.5rem;
   padding-left: 0.9rem;
-  border-left: 3px solid #cce0d8;
+  border-left: 3px solid var(--border);
 }
 
 .feed-item[data-type='track_shared'] {
   border-left-color: #c9a3e3;
+}
+
+.feed-item[data-type='practice_logged'] {
+  border-left-color: var(--led-public);
 }
 
 .feed-item[data-type='friend_accepted'] {
@@ -65,14 +69,14 @@
   flex: 1;
   min-width: 0;
   margin: 0;
-  color: #17312a;
+  color: var(--text);
   overflow-wrap: anywhere;
 }
 
 .feed-time {
   flex: none;
   font-size: 0.8rem;
-  color: #61756f;
+  color: var(--text-muted);
   white-space: nowrap;
 }
 
@@ -80,16 +84,16 @@
 .loading-state {
   text-align: center;
   padding: 2.5rem 1rem;
-  color: #61756f;
-  background: #f9fbfb;
+  color: var(--text-muted);
+  background: var(--surface-2);
   border-radius: 10px;
-  border: 1px dashed #cce0d8;
+  border: 1px dashed var(--border);
 }
 
 .empty-state p {
   font-weight: 600;
   font-size: 1.1rem;
-  color: #17312a;
+  color: var(--text);
   margin: 0 0 0.5rem;
 }
 
@@ -102,7 +106,7 @@
 .feed-end {
   text-align: center;
   margin: 1.5rem 0 0;
-  color: #61756f;
+  color: var(--text-muted);
   font-size: 0.9rem;
 }
 

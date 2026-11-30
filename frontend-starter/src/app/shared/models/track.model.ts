@@ -1,12 +1,11 @@
-/** Visibility levels, from most restricted to most open. */
+// 3 niveaux de visibilité, du plus fermé au plus ouvert
 export type Visibility = 'private' | 'friends' | 'public';
 
-/** Audio track metadata returned by the API. */
+// Une piste renvoyée par l'API (métadonnées, pas le fichier audio)
 export interface Track {
   id: string;
   ownerId?: string;
-  /** Only present on lists that include the owner (e.g. public tracks). */
-  ownerName?: string;
+  ownerName?: string; // seulement dans les listes qui affichent l'auteur
   title: string;
   originalName: string;
   mimeType: string;
@@ -17,13 +16,11 @@ export interface Track {
   key?: string | null;
   genre?: string | null;
   tags?: string[];
-  /** Owner only: ids of the friends this track is shared with. */
-  sharedWith?: string[];
-  /** Other users only: true if the owner shared this track with me by name. */
-  sharedWithMe?: boolean;
+  sharedWith?: string[]; // propriétaire seulement : amis destinataires du partage
+  sharedWithMe?: boolean; // les autres seulement : partagée avec moi nommément ?
 }
 
-/** Editable fields sent on upload (multipart) or PATCH /api/tracks/:id. */
+// Champs modifiables : envoyés à l'upload ou au PATCH
 export interface TrackMetadata {
   title?: string;
   visibility?: Visibility;
@@ -39,18 +36,17 @@ export const VISIBILITY_OPTIONS: { value: Visibility; label: string; icon: strin
   { value: 'public', label: 'Public', icon: '🌐' },
 ];
 
-// Même liste que MUSICAL_KEYS dans backend/src/rules/tracks.js :
-// 12 notes en majeur puis en mineur (suffixe "m").
-const NOTES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+// Même liste que le backend : 12 notes majeures puis mineures ("Am"...)
+export const NOTES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
 export const MUSICAL_KEYS = [...NOTES, ...NOTES.map((note) => `${note}m`)];
 
 export const BPM_MIN = 20;
 export const BPM_MAX = 300;
 
-/** Search scope: everything I can listen to, public tracks only, or my tracks. */
+// Où chercher : tout ce que je peux écouter / public / mes pistes
 export type SearchScope = 'all' | 'public' | 'mine';
 
-/** Criteria sent to GET /api/tracks/search (empty fields are omitted). */
+// Critères de GET /api/tracks/search (les champs vides ne sont pas envoyés)
 export interface TrackSearchCriteria {
   q?: string;
   scope?: SearchScope;

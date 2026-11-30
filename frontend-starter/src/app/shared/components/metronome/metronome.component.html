@@ -1,0 +1,52 @@
+<div class="metronome" role="group" aria-label="Métronome">
+  <span class="practice-label">Métronome</span>
+
+  <button
+    type="button"
+    class="btn-metro-toggle"
+    [class.on]="running()"
+    [attr.aria-pressed]="running()"
+    (click)="toggle()"
+  >
+    {{ running() ? 'Arrêter' : 'Démarrer' }}
+  </button>
+
+  <div class="bpm-control">
+    <button type="button" class="btn-bpm btn-bpm-down" aria-label="Diminuer le tempo" (click)="nudge(-1)">
+      −
+    </button>
+    <input
+      type="number"
+      class="bpm-input"
+      [min]="bpmMin"
+      [max]="bpmMax"
+      [value]="bpm()"
+      (change)="setBpm($any($event.target).value)"
+      aria-label="Tempo du morceau en BPM"
+    />
+    <button type="button" class="btn-bpm btn-bpm-up" aria-label="Augmenter le tempo" (click)="nudge(1)">
+      +
+    </button>
+    <span class="bpm-unit">BPM</span>
+  </div>
+
+  @if (speed() !== 100) {
+    <span class="played-bpm">→ {{ playedBpm() }} BPM à {{ speed() }} %</span>
+  }
+
+  <!-- 4 LED, la 1re (temps fort) en rouge. Le texte à côté donne la même info sans la couleur. -->
+  <div class="beats">
+    <span class="leds" aria-hidden="true">
+      @for (led of leds; track led) {
+        <span class="beat-led" [class.accent]="led === 0" [class.on]="beat() === led"></span>
+      }
+    </span>
+    <span class="beat-label">
+      @if (beat() >= 0) {
+        Temps {{ beat() + 1 }}/4
+      } @else {
+        À l’arrêt
+      }
+    </span>
+  </div>
+</div>

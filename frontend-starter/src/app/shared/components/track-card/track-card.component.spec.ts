@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TrackCardComponent } from './track-card.component';
 import { Track, TrackMetadata } from '../../models/track.model';
+import { genreColor } from '../../utils/genre-color';
 
 describe('TrackCardComponent', () => {
   let fixture: ComponentFixture<TrackCardComponent>;
@@ -159,5 +160,39 @@ describe('TrackCardComponent', () => {
     (element.querySelector('.chip-button') as HTMLButtonElement).click();
 
     expect(clicked).toEqual(['shuffle']);
+  });
+  // --- Style pédalier ---
+
+  it('pédale : couleur du boîtier selon le genre, LED selon la visibilité', () => {
+    render();
+    const pedal = element.querySelector('.pedal') as HTMLElement;
+    expect(pedal.style.getPropertyValue('--pedal')).toBe(genreColor('Blues'));
+    expect(element.querySelector('.led')?.getAttribute('data-visibility')).toBe('public');
+
+    fixture.componentRef.setInput('track', { ...track, visibility: undefined, genre: null });
+    fixture.detectChanges();
+    expect(element.querySelector('.led')?.getAttribute('data-visibility')).toBe('private');
+    expect(pedal.style.getPropertyValue('--pedal')).toBe(genreColor(null));
+  });
+
+  it('potards : « — » quand la piste n’a ni BPM ni tonalité', () => {
+    render();
+    fixture.componentRef.setInput('track', { ...track, bpm: null, key: null });
+    fixture.detectChanges();
+    const values = [...element.querySelectorAll('.knob-value')].map((v) => v.textContent?.trim());
+    expect(values).toEqual(['— BPM', '—']);
+    expect(element.querySelectorAll('.knob.off').length).toBe(2);
+  });
+
+  it('interrupteur : état « en écoute » et pédale élargie pendant l’édition', () => {
+    render({ playing: true, owned: true });
+    const button = element.querySelector('.btn-play') as HTMLButtonElement;
+    expect(button.getAttribute('aria-pressed')).toBe('true');
+    expect(element.querySelector('.play-led.on')).not.toBeNull();
+    expect(element.classList.contains('wide')).toBe(false);
+
+    fixture.componentRef.setInput('editing', true);
+    fixture.detectChanges();
+    expect(element.classList.contains('wide')).toBe(true);
   });
 });

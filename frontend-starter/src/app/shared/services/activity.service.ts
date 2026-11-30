@@ -2,12 +2,12 @@ import { inject, Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { ActivityFeed } from '../models/activity.model';
 
-/** Reads the friends' activity feed, page after page (cursor `before`). */
+// Fil d'activité des amis, page par page (curseur before)
 @Injectable({ providedIn: 'root' })
 export class ActivityService {
   private readonly http = inject(HttpClient);
 
-  /** GET /api/activity — omit `before` for the most recent events. */
+  // sans before → les événements les plus récents
   feed(before?: string | null, limit = 10) {
     const params: Record<string, string | number> = { limit };
     if (before) params['before'] = before;

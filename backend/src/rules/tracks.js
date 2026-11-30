@@ -1,16 +1,10 @@
-/*
- * Règles métier des pistes, écrites sous forme de fonctions pures : elles ne
- * dépendent ni d'Express ni de MongoDB. Les routes les appellent, et les tests
- * peuvent les vérifier directement sans base de données.
- */
+// Règles métier des pistes = fonctions pures (ni Express ni MongoDB).
+// Les routes les appellent, les tests les vérifient sans base de données.
+import { idOf, sameId } from "./ids.js";
 
-/** Niveaux de visibilité d'une piste, du plus restreint au plus ouvert. */
 export const VISIBILITIES = ["private", "friends", "public"];
 
-/**
- * Tonalités acceptées : 12 notes en majeur, puis en mineur (suffixe "m").
- * Une liste fermée garde des valeurs homogènes pour la future recherche.
- */
+// 12 notes en majeur, puis les mêmes en mineur ("Am", "C#m"...)
 const NOTES = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
 export const MUSICAL_KEYS = [...NOTES, ...NOTES.map((note) => `${note}m`)];
 
@@ -21,63 +15,47 @@ export const GENRE_MAX_LENGTH = 40;
 export const TAG_MAX_LENGTH = 30;
 export const TAGS_MAX_COUNT = 10;
 
-/** Compare deux identifiants, qu'ils soient des chaînes ou des ObjectId. */
-function sameId(a, b) {
-  return a != null && b != null && String(a) === String(b);
-}
+const isValidBpm = (bpm) => Number.isInteger(bpm) && bpm >= BPM_MIN && bpm <= BPM_MAX;
 
-/** Extrait l'identifiant du propriétaire, même si `ownerId` a été peuplé. */
-function ownerIdOf(track) {
-  const owner = track.ownerId;
-  return owner && typeof owner === "object" && "_id" in owner ? owner._id : owner;
-}
+// "" ou null = l'utilisateur vide le champ
+const isBlank = (value) => value === null || String(value).trim() === "";
 
-/** Seul le propriétaire peut modifier ou supprimer une piste. */
+// ---------------------------------------------------------------------------
+// Accès
+// ---------------------------------------------------------------------------
+
 export function isTrackOwner(track, userId) {
-  return sameId(ownerIdOf(track), userId);
+  return sameId(track.ownerId, userId);
 }
 
-/**
- * Indique si `userId` peut écouter la piste.
- * `friendIds` contient les amis de `userId` (liste vide tant que la gestion
- * des amis n'existe pas). Une piste partagée nominativement n'est lisible que
- * si l'amitié existe toujours : supprimer un ami coupe aussi ses partages.
- */
+// Qui peut écouter une piste ?
+// propriétaire → toujours / publique → tout le monde
+// sinon il faut être ami du propriétaire : piste "amis", ou partagée avec moi
 export function canReadTrack(track, userId, friendIds = []) {
   if (!track || !userId) return false;
   if (isTrackOwner(track, userId)) return true;
   if (track.visibility === "public") return true;
 
-  const isFriendOfOwner = friendIds.some((id) => sameId(id, ownerIdOf(track)));
-  if (!isFriendOfOwner) return false;
+  const isFriend = friendIds.some((id) => sameId(id, track.ownerId));
+  if (!isFriend) return false;
   if (track.visibility === "friends") return true;
 
   return (track.sharedWith || []).some((id) => sameId(id, userId));
 }
 
-/**
- * Normalise les tags : accepte un tableau ou une chaîne "blues, lent",
- * passe en minuscules, retire les doublons et les valeurs vides.
- */
+// ---------------------------------------------------------------------------
+// Validation des métadonnées (upload et modification)
+// ---------------------------------------------------------------------------
+
+// "Blues, lent, blues" ou ["Blues"] → ["blues", "lent"]
 export function parseTags(input) {
   const raw = Array.isArray(input) ? input : String(input ?? "").split(",");
-  const tags = raw
-    .map((tag) => String(tag).trim().toLowerCase())
-    .filter((tag) => tag.length > 0);
+  const tags = raw.map((tag) => String(tag).trim().toLowerCase()).filter(Boolean);
   return [...new Set(tags)];
 }
 
-/** Une valeur vide ("" ou null) signifie « effacer ce champ ». */
-function isBlank(value) {
-  return value === null || String(value).trim() === "";
-}
-
-/**
- * Valide les métadonnées envoyées par le client (formulaire multipart ou JSON).
- * Seuls les champs présents dans `input` sont validés et renvoyés, ce qui sert
- * à la fois à la création et à la modification partielle (PATCH).
- * @returns {{ value: object, errors: string[] }}
- */
+// Ne valide que les champs envoyés → sert à la création ET au PATCH.
+// Retourne { value, errors } : value = champs propres, errors = messages.
 export function parseTrackMetadata(input = {}) {
   const value = {};
   const errors = [];
@@ -97,11 +75,8 @@ export function parseTrackMetadata(input = {}) {
 
   if (input.bpm !== undefined) {
     if (isBlank(input.bpm)) value.bpm = null;
-    else {
-      const bpm = Number(input.bpm);
-      if (Number.isInteger(bpm) && bpm >= BPM_MIN && bpm <= BPM_MAX) value.bpm = bpm;
-      else errors.push(`Le BPM doit être un entier entre ${BPM_MIN} et ${BPM_MAX}`);
-    }
+    else if (isValidBpm(Number(input.bpm))) value.bpm = Number(input.bpm);
+    else errors.push(`Le BPM doit être un entier entre ${BPM_MIN} et ${BPM_MAX}`);
   }
 
   if (input.key !== undefined) {
@@ -128,26 +103,27 @@ export function parseTrackMetadata(input = {}) {
   return { value, errors };
 }
 
-/** Lit `page` et `limit` dans la query string en les bornant. */
+// ?page=2&limit=5 → nombres bornés (limite max 20)
 export function parsePagination(query = {}, defaultLimit = 5) {
   const page = Math.max(1, Math.floor(Number(query.page)) || 1);
   const limit = Math.min(20, Math.max(1, Math.floor(Number(query.limit)) || defaultLimit));
   return { page, limit, skip: (page - 1) * limit };
 }
 
-/**
- * Convertit une piste (document Mongoose ou objet `.lean()`) en objet sûr
- * pour le frontend. `storedName` et `sharedWith` ne sont jamais exposés ici.
- * Si `ownerId` a été peuplé avec le nom du propriétaire, `ownerName` est ajouté.
- */
+// ---------------------------------------------------------------------------
+// Format envoyé au frontend
+// ---------------------------------------------------------------------------
+
+// Jamais storedName (nom du fichier sur le disque) ni sharedWith ici.
+// ownerName seulement si ownerId a été "peuplé" avec le nom.
 export function toPublicTrack(track) {
   const owner = track.ownerId;
-  const populated = owner && typeof owner === "object" && "name" in owner;
+  const ownerName = owner && typeof owner === "object" ? owner.name : undefined;
 
   return {
-    id: String(track._id),
-    ownerId: String(ownerIdOf(track)),
-    ...(populated ? { ownerName: owner.name } : {}),
+    id: idOf(track._id),
+    ownerId: idOf(owner),
+    ...(ownerName !== undefined ? { ownerName } : {}),
     title: track.title,
     originalName: track.originalName,
     mimeType: track.mimeType,
@@ -161,37 +137,41 @@ export function toPublicTrack(track) {
   };
 }
 
-/* ------------------------------------------------------------------------ */
-/* Recherche (étape 2)                                                      */
-/* ------------------------------------------------------------------------ */
+// Même piste, vue par quelqu'un :
+// - le propriétaire voit à qui il l'a partagée (sharedWith)
+// - les autres savent seulement si elle leur est partagée (sharedWithMe)
+export function toTrackForViewer(track, viewerId) {
+  const view = toPublicTrack(track);
+  const sharedWith = (track.sharedWith || []).map(idOf);
+  if (isTrackOwner(track, viewerId)) return { ...view, sharedWith };
+  return { ...view, sharedWithMe: sharedWith.includes(String(viewerId)) };
+}
 
-/** Périmètres de recherche : tout ce que je peux écouter, public, mes pistes. */
+// ---------------------------------------------------------------------------
+// Recherche
+// ---------------------------------------------------------------------------
+
 export const SEARCH_SCOPES = ["all", "public", "mine"];
 export const SEARCH_QUERY_MAX_LENGTH = 100;
 
-/**
- * Échappe les caractères spéciaux d'une expression régulière : la saisie
- * "a.b*" doit chercher le texte littéral, pas un motif. Cela évite aussi
- * qu'un utilisateur envoie une regex coûteuse au serveur MongoDB.
- */
+// "a.b*" doit chercher le texte tel quel, pas une regex
+// (et évite d'envoyer une regex coûteuse à MongoDB)
 export function escapeRegex(text) {
   return String(text).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** Regex insensible à la casse : « contient ce texte ». */
+// "contient ce texte", sans tenir compte des majuscules
 export function containsRegex(text) {
   return new RegExp(escapeRegex(text), "i");
 }
 
-/**
- * Valide les paramètres de recherche reçus dans la query string.
- * Un paramètre répété (?q=a&q=b) arrive sous forme de tableau : il est refusé.
- * @returns {{ value: object, errors: string[] }}
- */
+// Valide la query string de /tracks/search.
+// Un paramètre répété (?q=a&q=b) arrive en tableau → refusé.
 export function parseSearchQuery(query = {}) {
   const value = { scope: "all" };
   const errors = [];
 
+  // texte nettoyé, ou undefined si absent / vide
   const read = (name) => {
     const raw = query[name];
     if (raw === undefined) return undefined;
@@ -199,8 +179,7 @@ export function parseSearchQuery(query = {}) {
       errors.push(`Paramètre ${name} invalide`);
       return undefined;
     }
-    const trimmed = raw.trim();
-    return trimmed === "" ? undefined : trimmed;
+    return raw.trim() || undefined;
   };
 
   const q = read("q");
@@ -232,21 +211,17 @@ export function parseSearchQuery(query = {}) {
   for (const name of ["bpmMin", "bpmMax"]) {
     const raw = read(name);
     if (raw === undefined) continue;
-    const bpm = Number(raw);
-    if (Number.isInteger(bpm) && bpm >= BPM_MIN && bpm <= BPM_MAX) value[name] = bpm;
+    if (isValidBpm(Number(raw))) value[name] = Number(raw);
     else errors.push(`${name} doit être un entier entre ${BPM_MIN} et ${BPM_MAX}`);
   }
-  if (value.bpmMin !== undefined && value.bpmMax !== undefined && value.bpmMin > value.bpmMax) {
+  if (value.bpmMin > value.bpmMax) {
     errors.push("bpmMin doit être inférieur ou égal à bpmMax");
   }
 
   return { value, errors };
 }
 
-/**
- * Conditions MongoDB des pistes que `userId` peut écouter. C'est la
- * traduction en requête de canReadTrack : les deux doivent rester alignées.
- */
+// canReadTrack traduit en filtre MongoDB (un test vérifie qu'ils disent pareil)
 export function readableTracksFilter(userId, friendIds = []) {
   const clauses = [{ ownerId: userId }, { visibility: "public" }];
   if (friendIds.length > 0) {
@@ -258,13 +233,9 @@ export function readableTracksFilter(userId, friendIds = []) {
   return { $or: clauses };
 }
 
-/**
- * Construit le filtre MongoDB d'une recherche validée par parseSearchQuery.
- * - `scope` limite le périmètre, toujours à l'intérieur des pistes lisibles ;
- * - `q` cherche dans le titre, les tags, le genre, le nom du fichier et,
- *   via `ownerIds`, le nom du propriétaire (résolu au préalable par la route) ;
- * - genre et tonalité sont des égalités, le BPM un intervalle.
- */
+// Filtre MongoDB d'une recherche (critères déjà validés).
+// Tous les critères s'additionnent (ET) ; on reste toujours dans les pistes lisibles.
+// ownerIds = auteurs dont le nom contient q (trouvés avant par la route).
 export function buildSearchFilter(criteria, userId, { friendIds = [], ownerIds = [] } = {}) {
   const conditions = [];
 
@@ -272,23 +243,21 @@ export function buildSearchFilter(criteria, userId, { friendIds = [], ownerIds =
   else if (criteria.scope === "public") conditions.push({ visibility: "public" });
   else conditions.push(readableTracksFilter(userId, friendIds));
 
+  // q : titre, tags, genre, nom du fichier ou nom de l'auteur
   if (criteria.q) {
     const regex = containsRegex(criteria.q);
-    const textClauses = [
-      { title: regex },
-      { tags: regex },
-      { genre: regex },
-      { originalName: regex },
-    ];
+    const textClauses = [{ title: regex }, { tags: regex }, { genre: regex }, { originalName: regex }];
     if (ownerIds.length > 0) textClauses.push({ ownerId: { $in: ownerIds } });
     conditions.push({ $or: textClauses });
   }
 
+  // genre : égalité exacte (mais sans tenir compte des majuscules)
   if (criteria.genre) {
     conditions.push({ genre: new RegExp(`^${escapeRegex(criteria.genre)}$`, "i") });
   }
   if (criteria.key) conditions.push({ key: criteria.key });
 
+  // BPM : intervalle, bornes optionnelles
   if (criteria.bpmMin !== undefined || criteria.bpmMax !== undefined) {
     const bpm = {};
     if (criteria.bpmMin !== undefined) bpm.$gte = criteria.bpmMin;
@@ -299,32 +268,28 @@ export function buildSearchFilter(criteria, userId, { friendIds = [], ownerIds =
   return conditions.length === 1 ? conditions[0] : { $and: conditions };
 }
 
-/* ------------------------------------------------------------------------ */
-/* Partage nominatif (étape 4)                                              */
-/* ------------------------------------------------------------------------ */
+// ---------------------------------------------------------------------------
+// Partage nominatif
+// ---------------------------------------------------------------------------
 
 export const SHARES_MAX_COUNT = 50;
 
-/**
- * Valide la liste complète des amis avec qui partager une piste.
- * Chaque identifiant doit désigner un ami confirmé du propriétaire :
- * on ne peut pas partager avec un inconnu ni avec soi-même.
- * @returns {{ value: string[], errors: string[] }}
- */
+// Liste complète des destinataires d'une piste : que des amis, pas soi-même.
 export function validateShareTargets(userIds, ownerId, friendIds = []) {
   if (!Array.isArray(userIds) || userIds.some((id) => typeof id !== "string")) {
     return { value: [], errors: ["userIds doit être un tableau d'identifiants"] };
   }
 
   const unique = [...new Set(userIds)];
+  const friends = new Set(friendIds.map(idOf));
   const errors = [];
+
   if (unique.length > SHARES_MAX_COUNT) {
     errors.push(`${SHARES_MAX_COUNT} partages maximum par piste`);
   }
   if (unique.some((id) => sameId(id, ownerId))) {
     errors.push("Impossible de partager une piste avec soi-même");
   }
-  const friends = new Set(friendIds.map(String));
   if (unique.some((id) => !sameId(id, ownerId) && !friends.has(id))) {
     errors.push("Une piste ne peut être partagée qu'avec vos amis");
   }
@@ -332,28 +297,12 @@ export function validateShareTargets(userIds, ownerId, friendIds = []) {
   return { value: errors.length ? [] : unique, errors };
 }
 
-/**
- * Filtre MongoDB de la page « Partagés avec moi » : pistes de mes amis
- * visibles par tous leurs amis, ou partagées avec moi nommément.
- * Retourne null si je n'ai aucun ami (inutile d'interroger la base).
- */
+// Page "Partagés avec moi" : pistes de mes amis, en "amis" ou partagées avec moi.
+// null si pas d'amis → pas besoin d'interroger la base.
 export function sharedWithMeFilter(userId, friendIds = []) {
   if (friendIds.length === 0) return null;
   return {
     ownerId: { $in: friendIds },
     $or: [{ visibility: "friends" }, { sharedWith: userId }],
   };
-}
-
-/**
- * Vue d'une piste adaptée à celui qui la regarde :
- * - le propriétaire reçoit en plus `sharedWith` (identifiants des amis) ;
- * - un autre utilisateur reçoit `sharedWithMe` : vrai si la piste lui est
- *   partagée nommément. La liste des autres destinataires reste privée.
- */
-export function toTrackForViewer(track, viewerId) {
-  const view = toPublicTrack(track);
-  const sharedWith = (track.sharedWith || []).map(String);
-  if (isTrackOwner(track, viewerId)) return { ...view, sharedWith };
-  return { ...view, sharedWithMe: sharedWith.includes(String(viewerId)) };
 }

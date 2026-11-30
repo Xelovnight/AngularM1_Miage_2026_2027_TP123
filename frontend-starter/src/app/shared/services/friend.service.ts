@@ -9,11 +9,9 @@ import {
 
 const EMPTY_OVERVIEW: FriendsOverview = { friends: [], incoming: [], outgoing: [] };
 
-/**
- * Encapsulates all HTTP operations of the friends network.
- * The last overview is kept in a Signal so that the navigation bar can show
- * the number of pending invitations without loading the Friends page.
- */
+// Appels HTTP du réseau d'amis.
+// La dernière vue d'ensemble est gardée dans un signal : la barre de navigation
+// peut afficher le nombre d'invitations reçues sans ouvrir la page Amis.
 @Injectable({ providedIn: 'root' })
 export class FriendService {
   private readonly http = inject(HttpClient);
@@ -21,19 +19,19 @@ export class FriendService {
   readonly overview = signal<FriendsOverview>(EMPTY_OVERVIEW);
   readonly incomingCount = computed(() => this.overview().incoming.length);
 
-  /** GET /api/friends — also refreshes the shared `overview` Signal. */
+  // GET /api/friends + mise à jour du signal overview
   refresh() {
     return this.http
       .get<FriendsOverview>('/api/friends')
       .pipe(tap((overview) => this.overview.set(overview)));
   }
 
-  /** Forget the cached overview (logout). */
+  // à la déconnexion
   clear(): void {
     this.overview.set(EMPTY_OVERVIEW);
   }
 
-  /** Users whose name contains `q`, or whose email is exactly `q`. */
+  // nom qui contient q, ou email exact
   searchUsers(q: string) {
     return this.http.get<PublicUser[]>('/api/users/search', { params: { q } });
   }
@@ -46,7 +44,7 @@ export class FriendService {
     return this.http.post<FriendshipStatus>(`/api/friends/requests/${friendshipId}/accept`, {});
   }
 
-  /** Decline a received invitation, or cancel a sent one. */
+  // refuser une invitation reçue ou annuler une invitation envoyée
   deleteRequest(friendshipId: string) {
     return this.http.delete<void>(`/api/friends/requests/${friendshipId}`);
   }

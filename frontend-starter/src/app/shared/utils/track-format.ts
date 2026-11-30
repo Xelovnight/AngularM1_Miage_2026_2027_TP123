@@ -6,7 +6,7 @@ import {
   VISIBILITY_OPTIONS,
 } from '../models/track.model';
 
-/** Formatage lisible de la taille en Ko ou Mo */
+// Taille lisible : Ko ou Mo
 export function formatSize(bytes: number): string {
   if (!bytes || bytes <= 0) return '0 Ko';
   const mb = bytes / (1024 * 1024);
@@ -17,7 +17,7 @@ export function formatSize(bytes: number): string {
   return `${kb} Ko`;
 }
 
-/** Formatage lisible de la date */
+// Date courte en français, ex. 12 nov. 2026
 export function formatDate(dateStr: string): string {
   if (!dateStr) return '';
   try {
@@ -32,7 +32,7 @@ export function formatDate(dateStr: string): string {
   }
 }
 
-/** Extraction propre du format audio */
+// Format affiché : MP3, WAV, OGG, M4A
 export function formatFormat(mimeType: string, filename: string): string {
   if (mimeType.includes('mpeg') || filename.endsWith('.mp3')) return 'MP3';
   if (mimeType.includes('wav')) return 'WAV';
@@ -41,12 +41,12 @@ export function formatFormat(mimeType: string, filename: string): string {
   return mimeType.split('/')[1]?.toUpperCase() ?? 'AUDIO';
 }
 
-/** Libellé et icône d'un niveau de visibilité ("private" si absent). */
+// Libellé + icône d'une visibilité (privé par défaut)
 export function visibilityOption(visibility: Visibility | undefined) {
   return VISIBILITY_OPTIONS.find((o) => o.value === visibility) ?? VISIBILITY_OPTIONS[0];
 }
 
-/** "Blues, lent , ,blues" → ["blues", "lent"] (même règle que parseTags côté backend). */
+// "Blues, lent , ,blues" → ["blues", "lent"] (même règle que le backend)
 export function parseTags(input: string): string[] {
   const tags = input
     .split(',')
@@ -55,7 +55,7 @@ export function parseTags(input: string): string[] {
   return [...new Set(tags)];
 }
 
-/** Valeurs brutes d'un formulaire de métadonnées (inputs texte et select). */
+// Valeurs brutes du formulaire de métadonnées
 export interface TrackMetadataFormValue {
   title?: string;
   visibility?: Visibility;
@@ -65,10 +65,8 @@ export interface TrackMetadataFormValue {
   tags?: string;
 }
 
-/**
- * Convertit les valeurs du formulaire en métadonnées pour l'API :
- * champs vides → null (effacement), tags en tableau, BPM en nombre.
- */
+// Formulaire → données pour l'API.
+// champ vide → null (= effacer), tags → tableau, BPM → nombre
 export function toTrackMetadata(form: TrackMetadataFormValue): TrackMetadata {
   const metadata: TrackMetadata = {};
   if (form.title !== undefined) metadata.title = form.title.trim();
@@ -82,7 +80,7 @@ export function toTrackMetadata(form: TrackMetadataFormValue): TrackMetadata {
   return metadata;
 }
 
-/** Valeurs brutes du formulaire de recherche de l'Explorer. */
+// Valeurs brutes du formulaire de recherche (Explorer)
 export interface TrackSearchFormValue {
   q: string;
   scope: SearchScope;
@@ -92,11 +90,8 @@ export interface TrackSearchFormValue {
   bpmMax: number | string | null;
 }
 
-/**
- * Convertit le formulaire de recherche en critères pour l'API :
- * textes nettoyés, champs vides retirés, BPM en nombres.
- * Le périmètre "all" (valeur par défaut du backend) n'est pas envoyé.
- */
+// Formulaire de recherche → critères pour l'API.
+// champs vides retirés ; scope "all" pas envoyé (c'est déjà le défaut du backend)
 export function toSearchCriteria(form: TrackSearchFormValue): TrackSearchCriteria {
   const criteria: TrackSearchCriteria = {};
   const q = form.q.trim();
@@ -110,12 +105,12 @@ export function toSearchCriteria(form: TrackSearchFormValue): TrackSearchCriteri
   return criteria;
 }
 
-/** Vrai si au moins un critère est renseigné (sinon : pistes récentes). */
+// Au moins un critère ? (sinon on affiche les pistes récentes)
 export function hasSearchCriteria(criteria: TrackSearchCriteria): boolean {
   return Object.keys(criteria).length > 0;
 }
 
-/** Compare deux jeux de critères (évite de relancer une recherche identique). */
+// Mêmes critères ? (évite de relancer la même recherche)
 export function sameSearchCriteria(a: TrackSearchCriteria, b: TrackSearchCriteria): boolean {
   const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof TrackSearchCriteria>;
   return [...keys].every((key) => a[key] === b[key]);

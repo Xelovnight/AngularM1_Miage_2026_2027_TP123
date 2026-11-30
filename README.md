@@ -63,7 +63,18 @@ puis étendu en mini-projet à partir du TP4 (voir [REPORT.md](REPORT.md)).
 ### TP4 — Mini-projet (étape 6, finitions)
 - Bouton **⬇ Télécharger** dans le lecteur (mêmes droits que l'écoute).
 - Nettoyage du typage des erreurs HTTP et vérification de toutes les pages sur ordinateur et mobile.
-- **106 tests frontend et 80 tests backend.** Rapport complet, bilan et résultats des tests : [REPORT.md](REPORT.md).
+
+### Identité et lecteur de travail
+- Thème « pédalier » : menu latéral repliable (tiroir sur mobile), pistes en pédales d'effet (couleur = genre, LED = visibilité).
+- Lecteur de travail : **vitesse** 50–100 % sans changer la hauteur, **boucle A-B**, **métronome** calé sur le BPM × la vitesse, **gammes** conseillées selon la tonalité sur un manche, **forme d'onde** cliquable.
+- Accessibilité : contrastes vérifiés, focus clavier visible, `prefers-reduced-motion` respecté.
+- Corrigé : déconnexion à chaque rechargement de page, noms de fichiers accentués.
+
+### Journal de pratique
+- « Noter la séance » depuis le lecteur : durée proposée selon le temps passé sur la piste, tempo réellement joué et note libre.
+- Page **Journal** : temps total, séances, série de jours en cours et meilleure série, graphique des 7 derniers jours, historique.
+- Partage facultatif dans le fil des amis (décoché par défaut, visible seulement si la piste leur est accessible).
+- **208 tests frontend et 94 tests backend.** Rapport complet, bilan et résultats des tests : [REPORT.md](REPORT.md).
 
 ---
 
@@ -206,11 +217,12 @@ tout accès à la base.
 | `friends-page.spec.ts` | recherche d'utilisateurs, invitations, retrait d'un ami |
 | `shared-page.spec.ts`, `activity-page.spec.ts` | listes paginées, « Voir plus », erreurs |
 | `track-card`, `share-dialog`, `audio-player` (`*.component.spec.ts`) | affichage et événements des composants partagés, téléchargement |
-| `track-format`, `friend-relation`, `activity-format` (`*.spec.ts`) | fonctions de formatage pures |
+| `track-format`, `friend-relation`, `activity-format`, `practice-format` (`*.spec.ts`) | fonctions de formatage pures |
+| `practice-logger`, `journal-page`, `practice.service` | séance notée depuis le lecteur, statistiques, suppression, pagination |
 | `backend/test/api.test.js` | `401`, `400` et `404` de toutes les routes, upload refusé sans fichier orphelin |
-| `backend/test/*-rules.test.js` | accès aux pistes, recherche, amis, partage, fil d'activité |
+| `backend/test/*-rules.test.js` | accès aux pistes, recherche, amis, partage, fil d'activité, journal et séries de jours |
 
-Détail par fichier et résultats : section 8 de [REPORT.md](REPORT.md).
+Détail par fichier et résultats : section 10 de [REPORT.md](REPORT.md).
 
 ---
 

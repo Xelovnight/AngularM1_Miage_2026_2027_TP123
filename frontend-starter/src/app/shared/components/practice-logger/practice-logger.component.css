@@ -1,0 +1,29 @@
+:host { display: block; }
+
+.logger { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.7rem; }
+
+.practice-label {
+  min-width: 4.5rem;
+  color: var(--text-muted);
+  font-size: 0.72rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;
+}
+
+/* les <label> globaux sont en grille avec marges : on les remet en ligne ici */
+.field-minutes, .field-shared {
+  display: flex; align-items: center; gap: 0.35rem;
+  margin: 0; font-size: 0.8rem; color: var(--text-muted);
+}
+.field-minutes input { width: 4.5rem; padding: 0.3rem 0.4rem; text-align: center; }
+.field-shared input { width: auto; margin: 0; accent-color: var(--accent); }
+
+.field-note { flex: 1; min-width: 10rem; padding: 0.35rem 0.6rem; font-size: 0.85rem; }
+
+.btn-save { padding: 0.35rem 0.8rem; font-size: 0.8rem; }
+
+.journal-link { font-size: 0.8rem; white-space: nowrap; }
+
+/* texte lu par les lecteurs d'écran mais invisible */
+.sr-only {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap;
+}

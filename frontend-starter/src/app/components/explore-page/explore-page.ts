@@ -28,24 +28,21 @@ import {
   toSearchCriteria,
 } from '../../shared/utils/track-format';
 
-/** Délai entre la dernière frappe et l'envoi de la recherche. */
+// Attente après la dernière frappe avant de chercher
 export const SEARCH_DEBOUNCE_MS = 300;
 
-/** Le BPM minimum ne peut pas dépasser le BPM maximum. */
+// Validateur de groupe : BPM min ne doit pas dépasser BPM max
+// (un champ vide = pas de limite, donc pas d'erreur)
 function bpmRangeValidator(group: AbstractControl): ValidationErrors | null {
-  const { bpmMin, bpmMax } = group.value as { bpmMin: number | null; bpmMax: number | null };
-  if (bpmMin == null || bpmMax == null || (bpmMin as unknown) === '' || (bpmMax as unknown) === '') {
-    return null;
-  }
-  return Number(bpmMin) > Number(bpmMax) ? { bpmRange: true } : null;
+  const min = group.get('bpmMin')?.value;
+  const max = group.get('bpmMax')?.value;
+  if (min == null || max == null || min === '' || max === '') return null;
+  return Number(min) > Number(max) ? { bpmRange: true } : null;
 }
 
-/**
- * Page Explorer :
- * - sans critère : pistes publiques récemment ajoutées ;
- * - avec critères : recherche parmi les pistes que l'utilisateur peut écouter
- *   (texte libre, périmètre, genre, tonalité, intervalle de BPM).
- */
+// Page Explorer
+// - sans critère → pistes publiques récentes ("récemment ajoutés")
+// - avec critères → recherche dans tout ce que je peux écouter
 @Component({
   imports: [ReactiveFormsModule, TrackCardComponent, AudioPlayerComponent],
   templateUrl: './explore-page.html',
@@ -63,7 +60,7 @@ export class ExplorePageComponent {
   readonly error = signal('');
   readonly currentTrack = signal<Track | null>(null);
 
-  // Critères réellement appliqués (le formulaire peut être en cours de saisie)
+  // critères vraiment appliqués (≠ formulaire en cours de saisie)
   readonly criteria = signal<TrackSearchCriteria>({});
   readonly searching = computed(() => hasSearchCriteria(this.criteria()));
   readonly showFilters = signal(false);
@@ -89,11 +86,11 @@ export class ExplorePageComponent {
   readonly scopeOptions = SEARCH_SCOPE_OPTIONS;
   readonly musicalKeys = MUSICAL_KEYS;
 
-  // Requête HTTP en cours : annulée si une nouvelle recherche part avant sa réponse
+  // requête en cours : annulée si une nouvelle part avant sa réponse
   private request?: Subscription;
 
   constructor() {
-    // Recherche « au fil de la frappe » : on attend une pause de saisie.
+    // recherche pendant la frappe : on attend une pause (debounce)
     this.searchForm.valueChanges
       .pipe(debounceTime(SEARCH_DEBOUNCE_MS), takeUntilDestroyed())
       .subscribe(() => this.applySearch());
@@ -113,24 +110,19 @@ export class ExplorePageComponent {
 
     this.request = source.subscribe({
       next: (response) => {
-        console.debug('[ExplorePage] Pistes chargées :', response.items.length, criteria);
         this.tracks.set(response.items);
         this.pages.set(Math.max(1, response.pages));
         this.total.set(response.total);
         this.loading.set(false);
       },
-      error: (err: { error?: { message?: string } }) => {
-        console.error('[ExplorePage] Chargement impossible', err);
+      error: (err: { error?: { message?: string } | null }) => {
         this.error.set(err.error?.message ?? 'Impossible de charger les pistes.');
         this.loading.set(false);
       },
     });
   }
 
-  /**
-   * Applique le formulaire : ignoré s'il est invalide ou si les critères
-   * n'ont pas changé, sinon retour en page 1 et nouveau chargement.
-   */
+  // formulaire invalide ou critères identiques → rien ; sinon page 1 + rechargement
   applySearch(): void {
     if (this.searchForm.invalid) return;
     const next = toSearchCriteria(this.searchForm.getRawValue());
@@ -141,7 +133,7 @@ export class ExplorePageComponent {
     this.load();
   }
 
-  /** Clic sur un tag d'une carte : recherche de ce tag. */
+  // clic sur un tag → on cherche ce tag
   searchTag(tag: string): void {
     this.searchForm.patchValue({ q: tag });
     this.applySearch();
@@ -153,9 +145,7 @@ export class ExplorePageComponent {
   }
 
   go(targetPage: number): void {
-    if (targetPage < 1 || targetPage > this.pages() || targetPage === this.page()) {
-      return;
-    }
+    if (targetPage < 1 || targetPage > this.pages() || targetPage === this.page()) return;
     this.page.set(targetPage);
     this.load();
   }
@@ -164,7 +154,7 @@ export class ExplorePageComponent {
     this.currentTrack.set(track);
   }
 
-  /** Vrai si la piste appartient à l'utilisateur connecté (badge « vous »). */
+  // ma piste ? (badge « vous »)
   isMine(track: Track): boolean {
     const me = this.auth.currentUser();
     return !!me && track.ownerId === me.id;

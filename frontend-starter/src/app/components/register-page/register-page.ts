@@ -13,7 +13,7 @@ export class RegisterPageComponent {
   private readonly router = inject(Router);
 
   readonly error = signal('');
-  
+
   readonly form = new FormGroup({
     name: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
     email: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.email] }),
@@ -26,12 +26,8 @@ export class RegisterPageComponent {
   submit(): void {
     const values = this.form.getRawValue();
     this.auth.register(values.name, values.email, values.password).subscribe({
-      next: () => {
-        console.debug('[RegisterPage] Inscription réussie');
-        void this.router.navigateByUrl('/profile');
-      },
+      next: () => void this.router.navigateByUrl('/profile'), // inscrit = déjà connecté
       error: (error: { error?: { message?: string } }) => {
-        console.error('[RegisterPage] Échec de l’inscription', error);
         this.error.set(error.error?.message ?? 'Erreur d’inscription');
       },
     });

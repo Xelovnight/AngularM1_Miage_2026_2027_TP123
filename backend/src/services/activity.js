@@ -1,24 +1,29 @@
 import { Activity } from "../models/Activity.js";
 
-/**
- * Enregistre un événement du fil d'activité. Le fil est secondaire : un
- * échec est journalisé mais ne fait pas échouer l'action principale
- * (upload, partage, acceptation), déjà enregistrée.
- */
+// Ajoute un événement au fil d'activité.
+// Le fil est secondaire : s'il échoue, on le note dans les logs
+// mais l'action principale (upload, partage...) reste réussie.
 export async function recordActivity(data) {
   try {
-    const activity = await Activity.create(data);
-    console.log(`[activity] ${activity.type} par ${activity.actorId} (${activity.id})`);
+    await Activity.create(data);
   } catch (error) {
     console.error(`[activity] Événement ${data.type} non enregistré`, error);
   }
 }
 
-/** Supprime les événements d'une piste supprimée. */
+// Séance supprimée → son événement "practice_logged" aussi
+export async function removePracticeActivity(practiceId) {
+  try {
+    await Activity.deleteMany({ practiceId });
+  } catch (error) {
+    console.error(`[activity] Événement de la séance ${practiceId} non supprimé`, error);
+  }
+}
+
+// Piste supprimée → ses événements aussi
 export async function removeTrackActivities(trackId) {
   try {
-    const { deletedCount } = await Activity.deleteMany({ trackId });
-    console.log(`[activity] ${deletedCount} événement(s) supprimé(s) pour la piste ${trackId}`);
+    await Activity.deleteMany({ trackId });
   } catch (error) {
     console.error(`[activity] Événements de la piste ${trackId} non supprimés`, error);
   }

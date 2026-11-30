@@ -130,6 +130,32 @@ test("toActivityView : auteur, date et piste vue par le lecteur", () => {
   assert.equal("track" in accepted, false);
 });
 
+test("séance partagée : visible si la piste m'est lisible, sans révéler son propriétaire à tort", () => {
+  const trackId = id();
+  const practice = {
+    _id: id(),
+    actorId: { _id: BOB, name: "Bob" },
+    type: "practice_logged",
+    trackId,
+    minutes: 25,
+    createdAt: new Date("2026-11-30T12:00:00.000Z"),
+  };
+  // Bob travaille la piste publique de Carol
+  const carolTrack = { _id: trackId, ownerId: CAROL, title: "Shuffle", visibility: "public", sharedWith: [] };
+  const bobPrivate = { _id: trackId, ownerId: BOB, title: "Perso", visibility: "private", sharedWith: [] };
+
+  // candidate pour tous les amis de Bob ; l'accès à la piste est vérifié ensuite
+  assert.equal(matches({ actorId: BOB, type: "practice_logged", createdAt: new Date() }, activityCandidatesFilter(ME, [BOB])), true);
+  assert.equal(isActivityVisible(practice, carolTrack, ME, [BOB]), true);
+  // séance sur une piste privée de Bob : ses amis ne la voient pas
+  assert.equal(isActivityVisible(practice, bobPrivate, ME, [BOB]), false);
+
+  const view = toActivityView(practice, carolTrack, ME);
+  assert.equal(view.minutes, 25);
+  assert.equal(view.track.title, "Shuffle");
+  assert.equal("ownerName" in view.track, false); // Bob n'est pas le propriétaire
+});
+
 test("nextActivityCursor : date du dernier événement lu si la page est pleine", () => {
   const scanned = [{ createdAt: "a" }, { createdAt: "b" }];
   assert.equal(nextActivityCursor(scanned, 2), "b");

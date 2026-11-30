@@ -1,40 +1,37 @@
 import jwt from "jsonwebtoken";
+import mongoose from "mongoose";
 
-// Ce secret reste côté serveur. Il ne doit jamais être copié dans Angular.
+// Le secret reste côté serveur, jamais dans Angular.
 const SECRET = process.env.JWT_SECRET || "tp1-development-secret";
 
-/**
- * Crée un jeton JWT contenant uniquement l'identité nécessaire à l'API.
- * Le mot de passe n'est jamais placé dans le token. `sub` signifie subject
- * et contient l'identifiant MongoDB de l'utilisateur.
- */
+// JWT valable 2 h. sub ("subject") = id de l'utilisateur. Jamais le mot de passe.
 export function token(user) {
-  console.log(`[auth] Création d'un token pour l'utilisateur ${user.id}`);
-  return jwt.sign({ sub: user.id, email: user.email }, SECRET, {
-    expiresIn: "2h",
-  });
+  return jwt.sign({ sub: user.id, email: user.email }, SECRET, { expiresIn: "2h" });
 }
 
-/** Middleware Express qui protège les routes privées. */
+// Protège une route : exige "Authorization: Bearer <token>".
+// Si le token est valide → req.auth = son contenu (req.auth.sub = id utilisateur).
 export function auth(req, res, next) {
-  const raw = req.headers.authorization;
-
-  // Le token est transmis dans l'en-tête Authorization sous la forme
-  // "Authorization: Bearer <token>". Le préfixe "Bearer " est obligatoire pour que
-  // le middleware sache qu'il s'agit d'un JWT et non d'un autre type de jeton.
-  if (!raw?.startsWith("Bearer ")) {
-    console.warn(`[auth] Authorization absente pour ${req.method} ${req.path}`);
+  const header = req.headers.authorization;
+  if (!header?.startsWith("Bearer ")) {
     return res.status(401).json({ message: "Authentification requise" });
   }
 
   try {
-    // jwt.verify vérifie la signature et la date d'expiration du token.
-    // On ne logue jamais sa valeur, car un JWT permettrait une usurpation.
-    req.auth = jwt.verify(raw.slice(7), SECRET);
-    console.log(`[auth] Token accepté pour ${req.auth.sub}`);
+    // vérifie la signature et la date d'expiration
+    req.auth = jwt.verify(header.slice("Bearer ".length), SECRET);
     next();
   } catch (error) {
-    console.error("[auth] Token invalide ou expiré", error);
+    console.warn("[auth] Token invalide ou expiré :", error.message);
     return res.status(401).json({ message: "Jeton invalide ou expiré" });
   }
+}
+
+// Une route /:param doit recevoir un id MongoDB valide.
+// Sinon il ne peut correspondre à rien → 404 tout de suite, sans requête en base.
+export function validId(param, message) {
+  return (req, res, next) => {
+    if (mongoose.isValidObjectId(req.params[param])) return next();
+    res.status(404).json({ message });
+  };
 }

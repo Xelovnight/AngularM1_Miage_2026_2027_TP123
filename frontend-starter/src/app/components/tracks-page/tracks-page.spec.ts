@@ -175,7 +175,6 @@ describe('TracksPageComponent', () => {
     expect(component.uploadState()).toBe('error');
     expect(component.uploading()).toBe(false);
     expect(component.uploadProgress()).toBeNull();
-    expect(component.uploadError()).toBe('Type audio refusé');
     expect(snackbarMock.showError).toHaveBeenCalledWith('Type audio refusé');
   });
 

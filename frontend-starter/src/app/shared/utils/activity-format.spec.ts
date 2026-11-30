@@ -29,12 +29,14 @@ describe('activity-format', () => {
     );
     expect(describeActivity(activity('track_shared'))).toBe('vous a partagé « Solo »');
     expect(describeActivity(activity('friend_accepted', undefined))).toContain('a accepté votre invitation');
+    expect(describeActivity({ ...activity('practice_logged'), minutes: 65 })).toBe('a travaillé 1 h 05 sur « Solo »');
   });
 
   it('activityIcon() associe une icône à chaque type', () => {
     expect(activityIcon(activity('track_published'))).toBe('🎸');
     expect(activityIcon(activity('track_shared'))).toBe('🔗');
     expect(activityIcon(activity('friend_accepted'))).toBe('🤝');
+    expect(activityIcon(activity('practice_logged'))).toBe('⏱️');
   });
 
   it('relativeTime() choisit l’unité selon l’ancienneté', () => {

@@ -1,20 +1,20 @@
 import { PublicUser } from './friend.model';
 import { Track } from './track.model';
 
-/** Kinds of events in the friends' activity feed. */
-export type ActivityType = 'track_published' | 'track_shared' | 'friend_accepted';
+// Les 4 types d'événements du fil d'activité
+export type ActivityType = 'track_published' | 'track_shared' | 'friend_accepted' | 'practice_logged';
 
-/** One event of GET /api/activity. */
+// Un événement renvoyé par GET /api/activity
 export interface Activity {
   id: string;
   type: ActivityType;
   createdAt: string;
   actor: PublicUser;
-  /** Present for track_published and track_shared. */
-  track?: Track;
+  track?: Track; // tous les types sauf friend_accepted
+  minutes?: number; // practice_logged : durée de la séance
 }
 
-/** Response of GET /api/activity: `nextBefore` is the cursor of the next page, or null at the end. */
+// Réponse de GET /api/activity. nextBefore = curseur de la page suivante (null = fin)
 export interface ActivityFeed {
   items: Activity[];
   nextBefore: string | null;

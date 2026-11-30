@@ -1,0 +1,52 @@
+:host { display: block; }
+
+.scales summary {
+  display: flex; align-items: center; gap: 0.7rem;
+  cursor: pointer; list-style: none;
+}
+.scales summary::-webkit-details-marker { display: none; }
+/* petit triangle qui tourne à l'ouverture */
+.scales summary::after { content: '▸'; margin-left: auto; color: var(--text-muted); transition: transform 0.15s; }
+.scales[open] summary::after { transform: rotate(90deg); }
+.scales summary:hover .summary-text { color: var(--text); }
+
+.practice-label {
+  min-width: 4.5rem;
+  color: var(--text-muted);
+  font-size: 0.72rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;
+}
+.summary-text { color: var(--accent); font-size: 0.85rem; }
+
+.scale-tabs { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.7rem; }
+.scale-tab {
+  padding: 0.3rem 0.7rem; font-size: 0.8rem;
+  color: var(--text); background: var(--surface-2); border: 1px solid var(--border);
+}
+.scale-tab:hover:not(:disabled) { border-color: var(--accent); }
+.scale-tab.active { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
+
+.scale-info { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 1rem; margin: 0.6rem 0; }
+.scale-notes { margin: 0; font-size: 0.85rem; color: var(--text-muted); }
+.scale-notes b { color: var(--text); letter-spacing: 0.05em; }
+.degree-toggle { display: flex; align-items: center; gap: 0.35rem; margin: 0; font-size: 0.8rem; color: var(--text-muted); }
+.degree-toggle input { width: auto; margin: 0; accent-color: var(--accent); }
+
+/* le manche garde une taille lisible : sur mobile c'est lui qui défile */
+.fretboard-scroll { overflow-x: auto; }
+.fretboard { display: block; width: 100%; min-width: 520px; height: auto; }
+
+.board { fill: #2a1d14; }
+.inlay { fill: #d8cfc0; opacity: 0.35; }
+.fret { stroke: #8f8a80; stroke-width: 2; }
+.nut { stroke: #e8e1d2; stroke-width: 5; }
+.string { stroke: #b9b4aa; }
+
+.note circle { fill: var(--surface-3); stroke: var(--accent); stroke-width: 1.5; }
+.note text { fill: var(--text); font-size: 9px; font-weight: 700; text-anchor: middle; dominant-baseline: central; }
+.note.root circle { fill: var(--accent); stroke: var(--on-accent); }
+.note.root text { fill: var(--on-accent); }
+
+.fret-number { fill: var(--text-muted); font-size: 10px; text-anchor: middle; }
+
+.legend { display: flex; align-items: center; gap: 0.4rem; margin: 0.4rem 0 0; font-size: 0.75rem; color: var(--text-muted); }
+.legend-root { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }

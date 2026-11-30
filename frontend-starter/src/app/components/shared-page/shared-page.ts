@@ -6,11 +6,8 @@ import { TrackService } from '../../shared/services/track.service';
 import { TrackCardComponent } from '../../shared/components/track-card/track-card.component';
 import { AudioPlayerComponent } from '../../shared/components/audio-player/audio-player.component';
 
-/**
- * Page « Partagés avec moi » : pistes de mes amis que je peux écouter,
- * soit parce qu'elles sont visibles par tous leurs amis, soit parce qu'elles
- * m'ont été partagées nommément.
- */
+// Page « Partagés avec moi » : pistes de mes amis que je peux écouter
+// (visibilité "friends" ou partagées avec moi nommément)
 @Component({
   imports: [RouterLink, TrackCardComponent, AudioPlayerComponent],
   templateUrl: './shared-page.html',
@@ -27,7 +24,7 @@ export class SharedPageComponent {
   readonly error = signal('');
   readonly currentTrack = signal<Track | null>(null);
 
-  // Requête HTTP en cours : annulée si un nouveau chargement part avant sa réponse
+  // requête en cours : annulée si un nouveau chargement part avant sa réponse
   private request?: Subscription;
 
   constructor() {
@@ -41,14 +38,12 @@ export class SharedPageComponent {
 
     this.request = this.service.listSharedWithMe(this.page(), 10).subscribe({
       next: (response) => {
-        console.debug('[SharedPage] Pistes partagées chargées :', response.items.length);
         this.tracks.set(response.items);
         this.pages.set(Math.max(1, response.pages));
         this.total.set(response.total);
         this.loading.set(false);
       },
       error: (err: { error?: { message?: string } }) => {
-        console.error('[SharedPage] Chargement impossible', err);
         this.error.set(err.error?.message ?? 'Impossible de charger les pistes partagées.');
         this.loading.set(false);
       },
@@ -56,9 +51,7 @@ export class SharedPageComponent {
   }
 
   go(targetPage: number): void {
-    if (targetPage < 1 || targetPage > this.pages() || targetPage === this.page()) {
-      return;
-    }
+    if (targetPage < 1 || targetPage > this.pages() || targetPage === this.page()) return;
     this.page.set(targetPage);
     this.load();
   }

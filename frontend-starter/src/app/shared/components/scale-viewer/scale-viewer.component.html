@@ -1,0 +1,79 @@
+@if (selected(); as scale) {
+  <!-- <details> : repliable sans JS, accessible au clavier -->
+  <details class="scales">
+    <summary>
+      <span class="practice-label">Gammes</span>
+      <span class="summary-text">en {{ musicalKey() }} · {{ scale.name }}</span>
+    </summary>
+
+    <div class="scale-tabs" role="group" aria-label="Choix de la gamme">
+      @for (option of scales(); track option.id) {
+        <button
+          type="button"
+          class="scale-tab"
+          [class.active]="option.id === scale.id"
+          [attr.aria-pressed]="option.id === scale.id"
+          (click)="select(option.id)"
+        >
+          {{ option.name }}
+        </button>
+      }
+    </div>
+
+    <div class="scale-info">
+      <p class="scale-notes">
+        Notes : <b>{{ notes().join(' – ') }}</b>
+      </p>
+      <label class="degree-toggle">
+        <input type="checkbox" [checked]="showDegrees()" (change)="showDegrees.set($any($event.target).checked)" />
+        Afficher les degrés
+      </label>
+    </div>
+
+    <!-- le manche défile horizontalement sur petit écran, pas la page -->
+    <div class="fretboard-scroll">
+      <svg
+        class="fretboard"
+        [attr.viewBox]="'0 0 ' + width + ' ' + height"
+        role="img"
+        [attr.aria-label]="'Manche de guitare : ' + scale.name + ' de ' + rootName() + ', notes ' + notes().join(', ')"
+      >
+        <!-- bois du manche -->
+        <rect class="board" [attr.x]="nutX" y="10" [attr.width]="boardEnd - nutX" [attr.height]="stringYs[0] - 10 + 12" />
+
+        <!-- repères de case -->
+        @for (x of inlayXs; track x) {
+          <circle class="inlay" [attr.cx]="x" [attr.cy]="middleY" r="5" />
+        }
+        <circle class="inlay" [attr.cx]="octaveX" [attr.cy]="stringYs[1] + 12" r="5" />
+        <circle class="inlay" [attr.cx]="octaveX" [attr.cy]="stringYs[4] - 12" r="5" />
+
+        <!-- frettes et sillet -->
+        @for (x of fretXs; track x) {
+          <line class="fret" [attr.x1]="x" [attr.x2]="x" y1="10" [attr.y2]="stringYs[0] + 12" />
+        }
+        <line class="nut" [attr.x1]="nutX" [attr.x2]="nutX" y1="10" [attr.y2]="stringYs[0] + 12" />
+
+        <!-- cordes : plus épaisses vers le grave -->
+        @for (y of stringYs; track $index) {
+          <line class="string" [attr.x1]="nutX / 4" [attr.x2]="boardEnd" [attr.y1]="y" [attr.y2]="y" [attr.stroke-width]="1 + (5 - $index) * 0.3" />
+        }
+
+        <!-- notes de la gamme -->
+        @for (n of fretNotes(); track n.string + '-' + n.fret) {
+          <g class="note" [class.root]="n.root">
+            <circle [attr.cx]="noteX(n.fret)" [attr.cy]="stringY(n.string)" r="10" />
+            <text [attr.x]="noteX(n.fret)" [attr.y]="stringY(n.string)">{{ showDegrees() ? n.degree : n.note }}</text>
+          </g>
+        }
+
+        <!-- numéros de case -->
+        @for (label of fretLabels; track label.fret) {
+          <text class="fret-number" [attr.x]="label.x" [attr.y]="height - 6">{{ label.fret }}</text>
+        }
+      </svg>
+    </div>
+
+    <p class="legend"><span class="legend-root"></span> fondamentale ({{ rootName() }})</p>
+  </details>
+}

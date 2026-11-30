@@ -2,11 +2,8 @@ import { Component, computed, effect, input, output, signal, untracked } from '@
 import { PublicUser } from '../../models/friend.model';
 import { Track } from '../../models/track.model';
 
-/**
- * Fenêtre de partage d'une piste : une case par ami confirmé.
- * Enregistrer envoie la liste complète des destinataires (une liste vide
- * arrête tous les partages de la piste).
- */
+// Fenêtre de partage : une case à cocher par ami.
+// Enregistrer → envoie la liste complète (liste vide = plus de partage)
 @Component({
   selector: 'app-share-dialog',
   templateUrl: './share-dialog.component.html',
@@ -22,7 +19,7 @@ export class ShareDialogComponent {
 
   readonly selected = signal<ReadonlySet<string>>(new Set());
 
-  /** Vrai si la sélection diffère des partages actuels de la piste. */
+  // bouton Enregistrer actif seulement si la sélection a changé
   readonly changed = computed(() => {
     const current = new Set(this.track().sharedWith ?? []);
     const next = this.selected();
@@ -30,7 +27,7 @@ export class ShareDialogComponent {
   });
 
   constructor() {
-    // Pré-cocher les destinataires actuels à chaque ouverture sur une piste
+    // à l'ouverture : on coche les destinataires actuels
     effect(() => {
       const sharedWith = this.track().sharedWith ?? [];
       untracked(() => this.selected.set(new Set(sharedWith)));
@@ -51,7 +48,7 @@ export class ShareDialogComponent {
 
   submit(): void {
     if (this.busy() || !this.changed()) return;
-    // Ne garder que des amis actuels : un ancien ami ne peut plus recevoir de partage
+    // on ne garde que les amis actuels (un ex-ami ne peut plus recevoir de partage)
     const friendIds = new Set(this.friends().map((f) => f.id));
     this.save.emit([...this.selected()].filter((id) => friendIds.has(id)));
   }

@@ -18,6 +18,10 @@ Le contrat HTTP ne dépend pas du choix de persistance : le backend fourni utili
 | DELETE | `/friends/requests/:id` | JWT | `204` (TP4) |
 | DELETE | `/friends/:userId` | JWT | `204` (TP4) |
 | GET | `/activity?limit=10&before=…` | JWT | `200 ActivityFeed` (fil d'activité des amis, TP4) |
+| POST | `/practice` | `{trackId,minutes,bpm?,speed?,note?,shared?,practicedAt?}` + JWT | `201 PracticeSession` (journal de pratique) |
+| GET | `/practice?limit=10&before=…` | JWT | `200 PracticeJournal` (mes séances) |
+| GET | `/practice/stats?tz=…` | JWT | `200 PracticeStats` (totaux et séries de jours) |
+| DELETE | `/practice/:id` | JWT | `204` |
 | GET | `/tracks?page=1&limit=5` | JWT | `Page<Track>` (mes pistes) |
 | GET | `/tracks/public?page=1&limit=10` | JWT | `Page<Track>` (pistes publiques, TP4) |
 | GET | `/tracks/search?q=…&scope=…&genre=…&key=…&bpmMin=…&bpmMax=…` | JWT | `Page<Track>` (recherche, TP4) |
@@ -214,17 +218,18 @@ Une amitié est unique par paire d'utilisateurs, quel que soit le sens de l'invi
 
 ## Fil d'activité des amis (TP4)
 
-Trois actions produisent un événement :
+Quatre actions produisent un événement :
 
 | Type | Déclencheur | Qui le voit |
 |---|---|---|
 | `track_published` | une piste quitte l'état privé : création en `friends` ou `public`, ou `PATCH` de `private` vers `friends`/`public` | les amis de l'auteur qui peuvent lire la piste |
 | `track_shared` | `PUT /tracks/:id/shares` ajoute des destinataires (renvoyer la même liste ne crée rien) | les nouveaux destinataires |
 | `friend_accepted` | acceptation d'une invitation, ou invitation croisée | l'expéditeur de l'invitation |
+| `practice_logged` | `POST /practice` avec `shared: true` | les amis de l'auteur qui peuvent lire la piste travaillée |
 
 Passer de `friends` à `public` n'est pas une nouvelle publication, car les amis voyaient déjà la piste.
 
-Supprimer une piste supprime ses événements. Les autres conditions sont vérifiées **à chaque lecture**, qui n'affiche un événement que si :
+Supprimer une piste supprime ses événements ; supprimer une séance supprime son événement `practice_logged`. Les autres conditions sont vérifiées **à chaque lecture**, qui n'affiche un événement que si :
 
 - son auteur est toujours mon ami ;
 - la piste concernée existe toujours ;
@@ -246,7 +251,8 @@ Supprimer une piste supprime ses événements. Les autres conditions sont vérif
 }
 ```
 
-- `track` est présent pour `track_published` et `track_shared`, au format `Track` habituel, avec `ownerName` et `sharedWithMe`.
+- `track` est présent pour `track_published`, `track_shared` et `practice_logged`, au format `Track` habituel, avec `sharedWithMe`. `ownerName` n'est ajouté que si l'auteur de l'événement est le propriétaire de la piste (une séance peut porter sur la piste publique de quelqu'un d'autre).
+- `minutes` est présent pour `practice_logged` : durée de la séance.
 - `nextBefore` vaut `null` à la fin du fil.
 
 ### `GET /activity`
@@ -259,3 +265,73 @@ Supprimer une piste supprime ses événements. Les autres conditions sont vérif
   - Le filtrage final peut renvoyer moins de `limit` éléments alors que `nextBefore` n'est pas `null` : c'est le cas si un événement lu n'est plus visible (piste repassée en privé, partage arrêté).
   - Le client continue tant que `nextBefore` n'est pas `null`.
 - **Erreurs** : `400` si `limit` ou `before` est invalide ; `401`.
+
+## Journal de pratique
+
+Chaque utilisateur note ses séances de travail sur une piste qu'il peut écouter. Le journal est **personnel** : personne d'autre ne lit mes séances. Une séance marquée `shared: true` produit un événement `practice_logged` dans le fil de mes amis (voir plus haut).
+
+```json
+// PracticeSession
+{
+  "id": "6730…",
+  "trackId": "6721…",
+  "trackTitle": "Blues shuffle en La",
+  "minutes": 25,
+  "bpm": 69,
+  "speed": 75,
+  "note": "solo mesures 9-12",
+  "shared": false,
+  "practicedAt": "2026-11-30T14:10:00.000Z"
+}
+
+// PracticeJournal (GET /practice)
+{ "items": [PracticeSession], "nextBefore": "2026-11-28T19:02:11.000Z" }
+
+// PracticeStats (GET /practice/stats)
+{
+  "totalMinutes": 340,
+  "sessionCount": 14,
+  "currentStreak": 3,
+  "longestStreak": 6,
+  "practicedToday": true,
+  "last7Days": [{ "day": "2026-11-24", "minutes": 0 }, …, { "day": "2026-11-30", "minutes": 35 }]
+}
+```
+
+- `trackTitle` est recopié à la création : le journal garde son historique même si la piste est ensuite supprimée ou n'est plus accessible.
+- `bpm` (20 à 300) est le tempo réellement travaillé, `speed` (50 à 100) la vitesse du lecteur en %. Les deux valent `null` si non renseignés.
+
+### `POST /practice`
+
+- **Auth** : JWT obligatoire.
+- **Corps JSON** :
+  - `trackId` (obligatoire) : une piste que je peux lire (mêmes règles que `GET /tracks/:id/audio`) ;
+  - `minutes` (obligatoire) : entier de 1 à 600 ;
+  - `bpm` (entier 20–300), `speed` (entier 50–100), `note` (texte, 300 caractères max) : optionnels ;
+  - `shared` (booléen, défaut `false`) : publier la séance dans le fil de mes amis ;
+  - `practicedAt` (date ISO, défaut maintenant) : jamais dans le futur, 30 jours en arrière au plus.
+- **Réponse** : `201 PracticeSession`.
+- **Erreurs** : `400` validation (messages réunis) ; `401` ; `404` si la piste n'existe pas, si son identifiant est mal formé ou si je ne peux pas la lire.
+
+### `GET /practice`
+
+- **Auth** : JWT obligatoire.
+- **Paramètres** : `limit` (1 à 30, défaut 10) et `before` (date ISO), comme `GET /activity`. On passe en `before` la valeur `nextBefore` de la page précédente.
+- **Réponse** : `200 PracticeJournal`, mes séances de la plus récente à la plus ancienne (`practicedAt`). `nextBefore` vaut `null` à la fin.
+- **Erreurs** : `400` si `limit` ou `before` est invalide ; `401`.
+
+### `GET /practice/stats`
+
+- **Auth** : JWT obligatoire.
+- **Paramètre** : `tz` (entier de -840 à 840, défaut 0) = `new Date().getTimezoneOffset()` du navigateur. Les journées sont coupées à minuit **chez l'utilisateur**.
+- **Réponse** : `200 PracticeStats`.
+  - `currentStreak` : jours consécutifs avec au moins une séance, jusqu'à aujourd'hui. Si je n'ai pas encore joué aujourd'hui, la série qui s'arrête hier compte encore.
+  - `longestStreak` : meilleure série de tous les temps.
+  - `last7Days` : les 7 derniers jours, du plus ancien à aujourd'hui, avec `0` les jours sans séance.
+- **Erreurs** : `400` si `tz` est invalide ; `401`.
+
+### `DELETE /practice/:id`
+
+- **Auth** : JWT obligatoire.
+- **Réponse** : `204`. L'événement `practice_logged` éventuel est supprimé aussi.
+- **Erreurs** : `401` ; `404` si la séance n'existe pas, si son identifiant est mal formé, ou si ce n'est pas la mienne.
