@@ -1,0 +1,12 @@
+<!-- Le canvas est décoratif pour les lecteurs d'écran : les mêmes actions existent
+     au clavier (lecteur natif + boutons Marquer A / Marquer B) -->
+<canvas
+  #canvas
+  class="waveform"
+  aria-hidden="true"
+  (pointerdown)="onPointerDown($event)"
+  (pointermove)="onPointerMove($event)"
+  (pointerup)="onPointerUp($event)"
+  (pointercancel)="onPointerCancel()"
+></canvas>
+<p class="waveform-hint">Cliquer pour se placer · glisser pour créer une boucle</p>

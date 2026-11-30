@@ -1,4 +1,4 @@
-/** Public user data returned by the API. */
+// Mon profil renvoyé par l'API (sans mot de passe)
 export interface User {
   id: string;
   name: string;

@@ -5,7 +5,7 @@ import { tap } from 'rxjs';
 import { AuthResponse } from '../models/auth-response.model';
 import { User } from '../models/user.model';
 
-/** Handles authentication and the current user's profile. */
+// Connexion / inscription / profil. Le JWT est gardé dans le localStorage.
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly http = inject(HttpClient);
@@ -15,13 +15,15 @@ export class AuthService {
   readonly token = signal<string | null>(localStorage.getItem('gpc_token'));
 
   constructor() {
-    // Si un token est déjà présent dans le localStorage (ex: rechargement de page),
-    // on récupère le profil utilisateur correspondant
-    if (this.token()) {
-      this.profile().subscribe({
-        error: () => this.logout(),
-      });
-    }
+    // Page rechargée avec un token → on recharge le profil (token expiré → déconnexion).
+    // queueMicrotask : on attend la fin du constructeur. Sinon la requête passe par
+    // l'intercepteur, qui demande AuthService... pas encore créé → erreur NG0200
+    // (dépendance circulaire) → déconnexion à chaque rechargement de page.
+    if (this.token()) queueMicrotask(() => this.restoreSession());
+  }
+
+  restoreSession(): void {
+    this.profile().subscribe({ error: () => this.logout() });
   }
 
   login(email: string, password: string) {
@@ -55,6 +57,7 @@ export class AuthService {
     void this.router.navigateByUrl('/login');
   }
 
+  // après login/register : on garde le token + le profil
   private storeAuthentication(response: AuthResponse): void {
     localStorage.setItem('gpc_token', response.token);
     this.token.set(response.token);

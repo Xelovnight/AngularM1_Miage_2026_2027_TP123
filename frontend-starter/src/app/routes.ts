@@ -1,5 +1,10 @@
 import { Routes } from '@angular/router';
 import { authGuard } from './shared/guards/auth.guard';
+import { ExplorePageComponent } from './components/explore-page/explore-page';
+import { FriendsPageComponent } from './components/friends-page/friends-page';
+import { SharedPageComponent } from './components/shared-page/shared-page';
+import { ActivityPageComponent } from './components/activity-page/activity-page';
+import { JournalPageComponent } from './components/journal-page/journal-page';
 import { LoginPageComponent } from './components/login-page/login-page';
 import { ProfilePageComponent } from './components/profile-page/profile-page';
 import { RegisterPageComponent } from './components/register-page/register-page';
@@ -11,5 +16,10 @@ export const routes: Routes = [
   { path: 'register', component: RegisterPageComponent },
   { path: 'profile', component: ProfilePageComponent, canActivate: [authGuard] },
   { path: 'tracks', component: TracksPageComponent, canActivate: [authGuard] },
+  { path: 'explore', component: ExplorePageComponent, canActivate: [authGuard] },
+  { path: 'friends', component: FriendsPageComponent, canActivate: [authGuard] },
+  { path: 'shared', component: SharedPageComponent, canActivate: [authGuard] },
+  { path: 'activity', component: ActivityPageComponent, canActivate: [authGuard] },
+  { path: 'journal', component: JournalPageComponent, canActivate: [authGuard] },
   { path: '**', redirectTo: 'tracks' },
 ];

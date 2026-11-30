@@ -1,13 +1,29 @@
-import { Component, inject, OnDestroy, signal } from '@angular/core';
-import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
+import { Component, computed, inject, signal } from '@angular/core';
+import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { HttpErrorResponse, HttpEventType } from '@angular/common/http';
-import { Track } from '../../shared/models/track.model';
+import {
+  BPM_MAX,
+  BPM_MIN,
+  MUSICAL_KEYS,
+  Track,
+  TrackMetadata,
+  Visibility,
+  VISIBILITY_OPTIONS,
+} from '../../shared/models/track.model';
 import { TrackService } from '../../shared/services/track.service';
 import { SnackbarService } from '../../shared/services/snackbar.service';
+import { FriendService } from '../../shared/services/friend.service';
+import { PublicUser } from '../../shared/models/friend.model';
+import { ShareDialogComponent } from '../../shared/components/share-dialog/share-dialog.component';
+import { TrackCardComponent } from '../../shared/components/track-card/track-card.component';
+import { AudioPlayerComponent } from '../../shared/components/audio-player/audio-player.component';
+import { toTrackMetadata } from '../../shared/utils/track-format';
 
+// Erreur HTTP : on n'utilise que le statut et le message du backend
+type ApiError = Pick<HttpErrorResponse, 'status'> & { error?: { message?: string } | null };
+
+// Mêmes règles que Multer côté backend : on prévient l'utilisateur avant l'envoi
 const MAX_FILE_SIZE = 25 * 1024 * 1024; // 25 Mo
-// Même liste que le fileFilter Multer du backend (backend/src/app.js) :
-// le navigateur envoie `file.type` comme Content-Type de la partie multipart.
 const ALLOWED_MIME_TYPES = new Set([
   'audio/mpeg',
   'audio/wav',
@@ -17,16 +33,18 @@ const ALLOWED_MIME_TYPES = new Set([
   'audio/x-m4a',
 ]);
 
+// Page "Ma bibliothèque" : upload, liste paginée, modification, partage, suppression
 @Component({
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, TrackCardComponent, AudioPlayerComponent, ShareDialogComponent],
   templateUrl: './tracks-page.html',
   styleUrl: './tracks-page.css',
 })
-export class TracksPageComponent implements OnDestroy {
+export class TracksPageComponent {
   private readonly service = inject(TrackService);
   private readonly snackbar = inject(SnackbarService);
+  private readonly friendService = inject(FriendService);
 
-  // État réactif de la bibliothèque (Mission 2)
+  // --- Liste paginée ---
   readonly tracks = signal<Track[]>([]);
   readonly page = signal(1);
   readonly pages = signal(1);
@@ -34,310 +52,281 @@ export class TracksPageComponent implements OnDestroy {
   readonly loading = signal(false);
   readonly error = signal('');
 
-  // État réactif de suppression (Mission 5)
+  // --- Actions en cours (anti double-clic) ---
   readonly deletingId = signal<string | null>(null);
+  readonly editingId = signal<string | null>(null); // carte en mode édition
+  readonly savingId = signal<string | null>(null); // modification ou partage en cours
+  readonly sharingTrack = signal<Track | null>(null); // fenêtre de partage ouverte
 
-  // État réactif de l'upload et de sa progression (Missions 3 & 6)
+  // Mes amis (pour la fenêtre de partage) + id → nom (pour « Partagée avec »)
+  readonly friends = computed(() => this.friendService.overview().friends.map((f) => f.user));
+  private readonly friendNames = computed(
+    () => new Map(this.friends().map((friend) => [friend.id, friend.name])),
+  );
+
+  // --- Upload : un seul état + la progression ---
   readonly uploadState = signal<'idle' | 'uploading' | 'success' | 'error'>('idle');
-  readonly uploadProgress = signal<number | null>(null);
-  readonly uploading = signal(false);
-  readonly uploadSuccess = signal('');
-  readonly uploadError = signal('');
+  readonly uploading = computed(() => this.uploadState() === 'uploading');
+  readonly uploadProgress = signal<number | null>(null); // en %
   readonly fileError = signal('');
 
-  // État réactif du lecteur audio (Mission 3)
-  readonly currentTrack = signal<Track | null>(null);
-  readonly audioLoading = signal(false);
-  readonly audioError = signal('');
-  readonly audioUrl = signal('');
+  readonly currentTrack = signal<Track | null>(null); // piste dans le lecteur
 
-  // Formulaire d'envoi
+  // --- Formulaire d'upload ---
   readonly title = new FormControl('', { nonNullable: true, validators: [Validators.required] });
+  readonly metadata = new FormGroup({
+    visibility: new FormControl<Visibility>('private', { nonNullable: true }),
+    bpm: new FormControl<number | null>(null, [Validators.min(BPM_MIN), Validators.max(BPM_MAX)]),
+    key: new FormControl<string | null>(null),
+    genre: new FormControl('', { nonNullable: true }),
+    tags: new FormControl('', { nonNullable: true }),
+  });
   file?: File;
+
+  readonly visibilityOptions = VISIBILITY_OPTIONS;
+  readonly musicalKeys = MUSICAL_KEYS;
 
   constructor() {
     this.load();
+    // noms des amis pour le partage (si ça échoue, la page marche quand même)
+    this.friendService.refresh().subscribe({
+      error: (err) => console.error('[TracksPage] Amis indisponibles', err),
+    });
   }
 
-  ngOnDestroy(): void {
-    // Révocation de l'ObjectURL pour éviter les fuites de mémoire (Memory Leak)
-    const currentUrl = this.audioUrl();
-    if (currentUrl) {
-      URL.revokeObjectURL(currentUrl);
-      console.debug('[TracksPage] ObjectURL révoquée à la destruction du composant');
-    }
-  }
-
-  /** Sélection et validation préventive du fichier côté frontend */
+  // Choix du fichier : on vérifie type et taille tout de suite
   choose(event: Event): void {
     this.fileError.set('');
-    this.uploadError.set('');
-    this.uploadSuccess.set('');
-
     const input = event.target as HTMLInputElement;
     const selected = input.files?.[0];
+    this.file = undefined;
+    if (!selected) return;
 
-    if (!selected) {
-      this.file = undefined;
-      return;
-    }
-
-    // 1. Contrôle du type MIME, identique à celui du backend
     if (!ALLOWED_MIME_TYPES.has(selected.type)) {
       this.fileError.set(
         `Format non supporté (${selected.type || 'type inconnu'}). Formats acceptés : MP3, WAV, OGG, M4A.`,
       );
-      this.file = undefined;
       input.value = '';
       return;
     }
-
-    // 2. Contrôle de la taille maximale (25 Mo)
     if (selected.size > MAX_FILE_SIZE) {
       this.fileError.set(
         `Fichier trop volumineux (${(selected.size / (1024 * 1024)).toFixed(1)} Mo). Limite : 25 Mo.`,
       );
-      this.file = undefined;
       input.value = '';
       return;
     }
 
     this.file = selected;
-
-    // Pré-remplir le titre si l'utilisateur ne l'a pas encore saisi
-    if (!this.title.value.trim()) {
-      const cleanName = selected.name.replace(/\.[^/.]+$/, '');
-      this.title.setValue(cleanName);
-    }
-
-    console.debug('[TracksPage] Fichier sélectionné valide :', selected.name, selected.size);
+    // titre vide → nom du fichier sans l'extension
+    if (!this.title.value.trim()) this.title.setValue(selected.name.replace(/\.[^/.]+$/, ''));
   }
 
-  /** Chargement paginé depuis le backend */
+  // Charge la page courante depuis le backend
   load(): void {
     this.loading.set(true);
     this.error.set('');
 
     this.service.list(this.page(), 5).subscribe({
       next: (response) => {
-        console.debug('[TracksPage] Pistes chargées :', response.items.length);
         this.tracks.set(response.items);
         this.pages.set(Math.max(1, response.pages));
         this.total.set(response.total);
         this.loading.set(false);
       },
-      error: (err: { error?: { message?: string } }) => {
-        console.error('[TracksPage] Chargement impossible', err);
+      error: (err: ApiError) => {
         this.error.set(err.error?.message ?? 'Impossible de charger la bibliothèque.');
         this.loading.set(false);
       },
     });
   }
 
-  /** Navigation de page */
   go(targetPage: number): void {
-    if (targetPage < 1 || targetPage > this.pages() || targetPage === this.page()) {
-      return;
-    }
+    if (targetPage < 1 || targetPage > this.pages() || targetPage === this.page()) return;
     this.page.set(targetPage);
     this.load();
   }
 
-  /** Upload multipart avec FormData et suivi de progression en temps réel (Mission 6) */
+  // Upload multipart avec barre de progression.
+  // Le service renvoie des événements : UploadProgress (pendant) puis Response (fin).
   upload(fileInput?: HTMLInputElement): void {
-    if (!this.file || this.uploadState() === 'uploading') return;
+    if (!this.file || this.uploading() || this.metadata.invalid) return;
 
-    const trackTitle = this.title.value.trim() || this.file.name;
+    const metadata: TrackMetadata = {
+      ...toTrackMetadata(this.metadata.getRawValue()),
+      title: this.title.value.trim() || this.file.name,
+    };
     this.uploadState.set('uploading');
-    this.uploading.set(true);
     this.uploadProgress.set(0);
-    this.uploadError.set('');
-    this.uploadSuccess.set('');
-    this.title.disable();
+    this.setFormEnabled(false);
 
-    this.service.upload(this.file, trackTitle).subscribe({
+    this.service.upload(this.file, metadata).subscribe({
       next: (event) => {
         if (event.type === HttpEventType.UploadProgress && event.total) {
-          const percent = Math.round((100 * event.loaded) / event.total);
-          this.uploadProgress.set(percent);
-          console.debug('[TracksPage] Progression upload :', percent, '%');
+          this.uploadProgress.set(Math.round((100 * event.loaded) / event.total));
         } else if (event.type === HttpEventType.Response) {
-          const track = event.body!;
-          console.debug('[TracksPage] Piste envoyée avec succès :', track.id);
           this.uploadProgress.set(100);
           this.uploadState.set('success');
-          this.uploading.set(false);
-          this.title.enable();
+          this.setFormEnabled(true);
+          this.snackbar.showSuccess(`Morceau « ${event.body!.title} » importé avec succès !`);
 
-          const message = `Morceau « ${track.title} » importé avec succès !`;
-          this.uploadSuccess.set(message);
-          this.snackbar.showSuccess(message);
-
+          // formulaire vidé, retour page 1 pour voir le nouveau morceau
           this.title.reset('');
+          this.metadata.reset();
           this.file = undefined;
           if (fileInput) fileInput.value = '';
-
-          // Revenir en page 1 et recharger la bibliothèque pour afficher le nouveau morceau
           this.page.set(1);
           this.load();
         }
       },
-      error: (err: HttpErrorResponse | { status?: number; error?: { message?: string } }) => {
-        console.error('[TracksPage] Envoi impossible', err);
+      error: (err: ApiError) => {
         this.uploadState.set('error');
-        this.uploading.set(false);
         this.uploadProgress.set(null);
-        this.title.enable();
-
-        const errorMsg = (err as any)?.error?.message ?? "Erreur lors de l'envoi du fichier.";
-        this.uploadError.set(errorMsg);
-        this.snackbar.showError(errorMsg);
+        this.setFormEnabled(true);
+        this.snackbar.showError(err.error?.message ?? "Erreur lors de l'envoi du fichier.");
       },
     });
   }
 
-  /** Lecture audio sécurisée via Blob et ObjectURL */
   play(track: Track): void {
-    this.audioError.set('');
-    this.audioLoading.set(true);
-    this.currentTrack.set(track);
+    this.currentTrack.set(track); // le lecteur charge l'audio lui-même
+  }
 
-    this.service.audio(track.id).subscribe({
-      next: (blob) => {
-        console.debug('[TracksPage] Audio reçu (Blob) :', blob.size, 'octets');
+  // PATCH : la piste renvoyée par le backend remplace celle affichée
+  updateTrack(track: Track, changes: TrackMetadata): void {
+    if (this.savingId()) return;
+    this.savingId.set(track.id);
 
-        // Révoquer l'ancienne URL avant d'en créer une nouvelle
-        const previousUrl = this.audioUrl();
-        if (previousUrl) {
-          URL.revokeObjectURL(previousUrl);
-        }
+    this.service.update(track.id, changes).subscribe({
+      next: (updated) => {
+        this.savingId.set(null);
+        this.editingId.set(null);
+        this.replaceTrack(updated);
+        if (this.currentTrack()?.id === updated.id) this.currentTrack.set(updated);
 
-        const newUrl = URL.createObjectURL(blob);
-        this.audioUrl.set(newUrl);
-        this.audioLoading.set(false);
+        const onlyVisibility = changes.visibility && Object.keys(changes).length === 1;
+        this.snackbar.showSuccess(
+          onlyVisibility
+            ? `« ${updated.title} » est maintenant ${this.visibilityLabel(updated.visibility)}.`
+            : `Morceau « ${updated.title} » mis à jour.`,
+        );
       },
-      error: (err: HttpErrorResponse) => {
-        console.error('[TracksPage] Lecture impossible', err.status);
-        this.audioLoading.set(false);
-        void this.describeAudioError(err).then((message) => this.audioError.set(message));
+      error: (err: ApiError) => {
+        this.savingId.set(null);
+        if (err.status === 404) this.editingId.set(null);
+        this.showError(err, 'Erreur lors de la modification.', "Cette piste n'existe plus ou ne vous appartient pas.");
       },
     });
   }
 
-  /** Erreur du lecteur <audio> lui-même (fichier corrompu, format non décodable…) */
-  onAudioError(): void {
-    this.audioError.set(
-      'Le navigateur ne parvient pas à décoder ce fichier audio (fichier corrompu ou format non pris en charge).',
+  // Destinataires du partage avec leur nom (un ex-ami est affiché « Ancien ami »)
+  shareTargetsOf(track: Track): PublicUser[] {
+    const names = this.friendNames();
+    return (track.sharedWith ?? []).map((id) => ({ id, name: names.get(id) ?? 'Ancien ami' }));
+  }
+
+  // Fenêtre de partage validée : on envoie la liste complète
+  saveShares(userIds: string[]): void {
+    const track = this.sharingTrack();
+    if (!track) return;
+    this.changeShares(track, () => this.service.setShares(track.id, userIds), (updated) => {
+      this.sharingTrack.set(null);
+      const count = updated.sharedWith?.length ?? 0;
+      return count
+        ? `« ${updated.title} » est partagée avec ${count} ami${count > 1 ? 's' : ''}.`
+        : `« ${updated.title} » n'est plus partagée.`;
+    });
+  }
+
+  // Bouton ✕ sur un ami : arrête le partage avec lui seulement
+  unshare(track: Track, friend: PublicUser): void {
+    this.changeShares(
+      track,
+      () => this.service.unshare(track.id, friend.id),
+      (updated) => `« ${updated.title} » n'est plus partagée avec ${friend.name}.`,
     );
   }
 
-  /**
-   * Avec responseType: 'blob', le corps d'erreur JSON du backend arrive lui aussi sous forme
-   * de Blob : il faut le lire pour récupérer `message`, sinon on retombe sur un message selon le statut.
-   */
-  private async describeAudioError(err: HttpErrorResponse): Promise<string> {
-    if (err.error instanceof Blob) {
-      try {
-        const body = JSON.parse(await err.error.text()) as { message?: string };
-        if (body.message && err.status !== 404) return body.message;
-      } catch {
-        // Corps non JSON : on utilise le message par défaut ci-dessous
-      }
-    }
-    switch (err.status) {
-      case 0:
-        return 'Serveur injoignable : vérifiez que le backend est lancé.';
-      case 401:
-        return 'Session expirée : reconnectez-vous pour écouter ce morceau.';
-      case 404:
-        return "Ce morceau n'existe plus ou ne vous appartient pas.";
-      default:
-        return 'Impossible de lire ce morceau.';
-    }
-  }
+  // Code commun aux 2 actions de partage.
+  // request est une fonction : la requête n'est créée qu'après le test anti double-clic.
+  private changeShares(
+    track: Track,
+    request: () => ReturnType<TrackService['setShares']>,
+    successMessage: (updated: Track) => string,
+  ): void {
+    if (this.savingId()) return;
+    this.savingId.set(track.id);
 
-  /** Suppression avec confirmation utilisateur, protection anti double-clic et SnackBar (Mission 5) */
-  deleteTrack(track: Track): void {
-    if (this.deletingId()) return; // Empêcher les clics multiples simultanés
-
-    const confirmed = window.confirm(`Voulez-vous vraiment supprimer « ${track.title} » ?`);
-    if (!confirmed) return;
-
-    this.deletingId.set(track.id);
-
-    this.service.delete(track.id).subscribe({
-      next: () => {
-        console.debug('[TracksPage] Piste supprimée :', track.id);
-        this.deletingId.set(null);
-        this.snackbar.showSuccess(`Morceau « ${track.title} » supprimé avec succès.`);
-
-        // Si la piste supprimée était en cours de lecture, couper la lecture
-        if (this.currentTrack()?.id === track.id) {
-          const previousUrl = this.audioUrl();
-          if (previousUrl) URL.revokeObjectURL(previousUrl);
-          this.audioUrl.set('');
-          this.currentTrack.set(null);
-        }
-
-        // Si la seule piste d'une page > 1 est supprimée, revenir à la page précédente
-        if (this.tracks().length === 1 && this.page() > 1) {
-          this.page.set(this.page() - 1);
-        }
-
-        // Rafraîchir la bibliothèque depuis le backend
-        this.load();
+    request().subscribe({
+      next: (updated) => {
+        this.savingId.set(null);
+        this.replaceTrack(updated);
+        this.snackbar.showSuccess(successMessage(updated));
       },
-      error: (err: HttpErrorResponse | { status?: number; error?: { message?: string } }) => {
-        console.error('[TracksPage] Suppression impossible', err);
-        this.deletingId.set(null);
-
-        // Le backend filtre par propriétaire (findOneAndDelete({ _id, ownerId })) : une piste
-        // supprimée entre-temps et une piste d'un autre utilisateur renvoient toutes deux 404.
-        if ((err as any)?.status === 404) {
-          this.snackbar.showError(
-            "Cette piste n'existe plus (déjà supprimée, par exemple dans un autre onglet) ou ne vous appartient pas.",
-          );
-          // Piste obsolète à l'écran : recharger la bibliothèque pour synchroniser l'affichage
-          this.load();
-        } else {
-          this.snackbar.showError((err as any)?.error?.message ?? 'Erreur lors de la suppression.');
-        }
+      error: (err: ApiError) => {
+        this.savingId.set(null);
+        if (err.status === 404) this.sharingTrack.set(null);
+        this.showError(err, 'Erreur lors du partage.', "Cette piste ou ce partage n'existe plus.");
       },
     });
   }
 
-  /** Formatage lisible de la taille en Ko ou Mo */
-  formatSize(bytes: number): string {
-    if (!bytes || bytes <= 0) return '0 Ko';
-    const mb = bytes / (1024 * 1024);
-    if (mb >= 1) {
-      return `${mb.toFixed(1)} Mo`;
-    }
-    const kb = Math.round(bytes / 1024);
-    return `${kb} Ko`;
+  deleteTrack(track: Track): void {
+    if (this.deletingId()) return;
+    if (!window.confirm(`Voulez-vous vraiment supprimer « ${track.title} » ?`)) return;
+
+    this.deletingId.set(track.id);
+    this.service.delete(track.id).subscribe({
+      next: () => {
+        this.deletingId.set(null);
+        this.snackbar.showSuccess(`Morceau « ${track.title} » supprimé avec succès.`);
+
+        if (this.currentTrack()?.id === track.id) this.currentTrack.set(null); // ferme le lecteur
+        // dernière piste d'une page > 1 supprimée → page précédente
+        if (this.tracks().length === 1 && this.page() > 1) this.page.update((p) => p - 1);
+        this.load();
+      },
+      error: (err: ApiError) => {
+        this.deletingId.set(null);
+        this.showError(
+          err,
+          'Erreur lors de la suppression.',
+          "Cette piste n'existe plus (déjà supprimée, par exemple dans un autre onglet) ou ne vous appartient pas.",
+        );
+      },
+    });
   }
 
-  /** Formatage lisible de la date */
-  formatDate(dateStr: string): string {
-    if (!dateStr) return '';
-    try {
-      const d = new Date(dateStr);
-      return d.toLocaleDateString('fr-FR', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-      });
-    } catch {
-      return dateStr.slice(0, 10);
+  // --- Petits utilitaires ---
+
+  // 404 = la piste a changé ailleurs (autre onglet...) → message + liste rechargée.
+  // Sinon on affiche le message du backend.
+  private showError(err: ApiError, fallback: string, notFoundMessage: string): void {
+    if (err.status === 404) {
+      this.snackbar.showError(notFoundMessage);
+      this.load();
+    } else {
+      this.snackbar.showError(err.error?.message ?? fallback);
     }
   }
 
-  /** Extraction propre du format audio */
-  formatFormat(mimeType: string, filename: string): string {
-    if (mimeType.includes('mpeg') || filename.endsWith('.mp3')) return 'MP3';
-    if (mimeType.includes('wav')) return 'WAV';
-    if (mimeType.includes('ogg')) return 'OGG';
-    if (mimeType.includes('m4a') || mimeType.includes('mp4')) return 'M4A';
-    return mimeType.split('/')[1]?.toUpperCase() ?? 'AUDIO';
+  private replaceTrack(updated: Track): void {
+    this.tracks.update((list) => list.map((t) => (t.id === updated.id ? updated : t)));
+  }
+
+  private setFormEnabled(enabled: boolean): void {
+    if (enabled) {
+      this.title.enable();
+      this.metadata.enable();
+    } else {
+      this.title.disable();
+      this.metadata.disable();
+    }
+  }
+
+  private visibilityLabel(visibility: Visibility | undefined): string {
+    if (visibility === 'public') return 'publique';
+    if (visibility === 'friends') return 'visible par vos amis';
+    return 'privée';
   }
 }

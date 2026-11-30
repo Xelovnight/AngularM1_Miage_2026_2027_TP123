@@ -1,0 +1,124 @@
+<section>
+  <div class="hero">
+    <p class="eyebrow">JOURNAL</p>
+    <h1>Mon journal de pratique</h1>
+    <p>Le temps passé à travailler vos morceaux, jour après jour. Notez une séance depuis le lecteur de travail.</p>
+  </div>
+
+  <!-- Statistiques -->
+  @if (stats(); as s) {
+    <div class="stats">
+      <div class="stat">
+        <span class="stat-label">Temps total</span>
+        <b class="stat-value">{{ formatMinutes(s.totalMinutes) }}</b>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Séances</span>
+        <b class="stat-value">{{ s.sessionCount }}</b>
+      </div>
+      <div class="stat" [class.hot]="s.currentStreak > 0">
+        <span class="stat-label">Série en cours</span>
+        <b class="stat-value">
+          @if (s.currentStreak > 0) {
+            <span aria-hidden="true">🔥 </span>
+          }
+          {{ streakLabel(s.currentStreak) }}
+        </b>
+        @if (s.currentStreak > 0 && !s.practicedToday) {
+          <small class="stat-hint">Jouez aujourd'hui pour la prolonger</small>
+        }
+      </div>
+      <div class="stat">
+        <span class="stat-label">Meilleure série</span>
+        <b class="stat-value">{{ streakLabel(s.longestStreak) }}</b>
+      </div>
+    </div>
+
+    <article class="card week-card">
+      <h2>7 derniers jours</h2>
+      <!-- graphique en barres ; chaque barre a aussi son texte (minutes) pour les lecteurs d'écran -->
+      <ol class="week">
+        @for (day of week(); track day.day; let last = $last) {
+          <li class="day" [class.today]="last">
+            <span class="day-minutes">{{ day.minutes ? formatMinutes(day.minutes) : '' }}</span>
+            <span class="bar-track" aria-hidden="true">
+              <span class="bar" [style.height.%]="day.height"></span>
+            </span>
+            <span class="day-label">
+              {{ last ? "auj." : day.label }}
+              <span class="sr-only">{{ day.minutes ? '' : ': aucune séance' }}</span>
+            </span>
+          </li>
+        }
+      </ol>
+    </article>
+  }
+
+  <!-- Séances -->
+  <article class="card">
+    <div class="row header-row">
+      <h2>Mes séances</h2>
+      <button type="button" class="btn-refresh" (click)="load()" [disabled]="loading()">↻ Actualiser</button>
+    </div>
+
+    @if (error()) {
+      <p class="error">{{ error() }}</p>
+    }
+
+    @if (loading()) {
+      <div class="empty-state"><p>Chargement du journal…</p></div>
+    } @else {
+      <ol class="sessions">
+        @for (session of sessions(); track session.id) {
+          <li class="session">
+            <div class="session-main">
+              <span class="session-minutes">{{ formatMinutes(session.minutes) }}</span>
+              <div class="session-body">
+                <p class="session-title">
+                  <b>{{ session.trackTitle }}</b>
+                  @if (session.shared) {
+                    <span class="badge-shared" title="Visible dans le fil de vos amis">👥 partagée</span>
+                  }
+                </p>
+                <p class="session-meta">
+                  <time [attr.datetime]="session.practicedAt">{{ when(session) }}</time>
+                  @if (details(session); as d) {
+                    · {{ d }}
+                  }
+                </p>
+                @if (session.note) {
+                  <p class="session-note">{{ session.note }}</p>
+                }
+              </div>
+              <button
+                type="button"
+                class="btn-delete"
+                (click)="remove(session)"
+                [disabled]="deletingId() === session.id"
+                [attr.aria-label]="'Supprimer la séance du ' + when(session)"
+              >
+                ✕
+              </button>
+            </div>
+          </li>
+        } @empty {
+          <li class="empty-state">
+            <p>📓 Aucune séance pour l'instant.</p>
+            <small>
+              Ouvrez une piste dans votre <a routerLink="/tracks">bibliothèque</a>, travaillez-la, puis cliquez sur
+              « Noter la séance » dans le lecteur.
+            </small>
+          </li>
+        }
+      </ol>
+
+      @if (nextBefore()) {
+        <div class="more">
+          <button type="button" class="btn-refresh" (click)="loadMore()" [disabled]="loadingMore()">
+            {{ loadingMore() ? 'Chargement…' : 'Voir plus' }}
+          </button>
+        </div>
+      }
+    }
+  </article>
+</section>

@@ -1,0 +1,120 @@
+<!-- Lecteur de travail, façon tête d'ampli : lecture + vitesse + boucle A-B -->
+<div class="player-container">
+  <div class="player-header">
+    <span class="amp-led" aria-hidden="true"></span>
+    <span class="playing-badge">LECTEUR DE TRAVAIL</span>
+    <span class="playing-title">
+      <b>{{ track().title }}</b> ({{ formatFormat(track().mimeType, track().originalName) }})
+    </span>
+    @if (url()) {
+      <!-- Téléchargement du flux déjà reçu : mêmes droits que l'écoute, aucune requête de plus -->
+      <a
+        class="btn-download"
+        [href]="url()"
+        [attr.download]="track().originalName"
+        [attr.aria-label]="'Télécharger ' + track().title"
+      >
+        ⬇ Télécharger
+      </a>
+    }
+  </div>
+
+  @if (loading()) {
+    <p class="loading-text">Chargement du flux audio en mémoire…</p>
+  }
+
+  @if (error()) {
+    <p class="error">{{ error() }}</p>
+  }
+
+  @if (url()) {
+    <audio
+      #audio
+      [src]="url()"
+      controls
+      autoplay
+      class="audio-element"
+      (error)="onAudioError()"
+      (loadedmetadata)="onLoadedMetadata(audio)"
+      (timeupdate)="onTimeUpdate(audio)"
+    ></audio>
+
+    <div class="practice">
+      <!-- Vitesse : ralentir sans changer la hauteur des notes -->
+      <label class="speed">
+        <span class="practice-label">Vitesse</span>
+        <input
+          type="range"
+          class="speed-range"
+          [min]="speedMin"
+          [max]="speedMax"
+          [step]="speedStep"
+          [value]="speed()"
+          (input)="setSpeed($any($event.target).value)"
+          [attr.aria-valuetext]="speed() + ' %'"
+        />
+        <output class="speed-value">{{ speed() }} %</output>
+      </label>
+
+      <!-- Métronome : suit le BPM de la piste et la vitesse choisie -->
+      <app-metronome [trackBpm]="track().bpm" [speed]="speed()" />
+
+      <!-- Boucle A-B : rejouer un passage en continu -->
+      <div class="loop" role="group" aria-label="Boucle A-B">
+        <span class="practice-label">Boucle</span>
+        <button type="button" class="btn-loop btn-mark-a" (click)="mark('a')">Marquer A</button>
+        <button type="button" class="btn-loop btn-mark-b" (click)="mark('b')">Marquer B</button>
+        <button
+          type="button"
+          class="btn-loop btn-clear"
+          (click)="clearLoop()"
+          [disabled]="loop().a == null && loop().b == null"
+        >
+          Effacer
+        </button>
+        <span class="loop-readout" [class.on]="loopActive()" aria-live="polite">
+          A {{ formatTime(loop().a) }} → B {{ formatTime(loop().b) }}
+          @if (loopActive()) {
+            <b>· en boucle</b>
+          }
+        </span>
+      </div>
+
+      <!-- Forme d'onde (clic = se placer, glisser = boucle). Si le fichier ne se décode pas : barre simple -->
+      @if (peaks(); as peaks) {
+        <app-waveform
+          [peaks]="peaks"
+          [duration]="duration()"
+          [currentTime]="currentTime()"
+          [loop]="loop()"
+          (seek)="seekTo($event)"
+          (loopChange)="loop.set($event)"
+        />
+      } @else {
+        <!-- Barre : segment A-B + tête de lecture (décoratif, les infos sont dans le texte) -->
+        <div class="loop-bar" aria-hidden="true">
+          @if (loopActive()) {
+            <span
+              class="loop-segment"
+              [style.left.%]="aPercent()"
+              [style.width.%]="bPercent() - aPercent()"
+            ></span>
+          }
+          @if (loop().a != null) {
+            <span class="loop-mark mark-a" [style.left.%]="aPercent()">A</span>
+          }
+          @if (loop().b != null) {
+            <span class="loop-mark mark-b" [style.left.%]="bPercent()">B</span>
+          }
+          <span class="playhead" [style.left.%]="playheadPercent()"></span>
+        </div>
+      }
+
+      <!-- Gammes conseillées pour la tonalité de la piste (rien si pas de tonalité) -->
+      <app-scale-viewer [musicalKey]="track().key" />
+
+      <!-- Journal de pratique : noter le temps passé sur cette piste -->
+      <app-practice-logger [track]="track()" [speed]="speed()" />
+    </div>
+  }
+</div>

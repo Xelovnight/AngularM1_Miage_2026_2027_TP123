@@ -1,0 +1,132 @@
+/* Pédale d'effet : --pedal = couleur du boîtier (genre), donnée par le composant */
+:host { display: block; min-width: 0; }
+:host(.wide) { grid-column: 1 / -1; } /* en édition : toute la largeur */
+
+.pedal {
+  display: flex; flex-direction: column; gap: 0.7rem;
+  height: 100%;
+  padding: 0.8rem;
+  color: #1b1b1b;
+  background: var(--pedal);
+  border: 2px solid rgba(0, 0, 0, 0.35);
+  border-radius: 14px;
+}
+.pedal.is-playing { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+/* ---------- Haut : LED, genre, format ---------- */
+.pedal-top { display: flex; align-items: center; gap: 0.5rem; }
+.pedal-genre {
+  flex: 1; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 0.72rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase;
+}
+.badge-format { padding: 0.1rem 0.45rem; font-size: 0.68rem; font-weight: 700; background: rgba(0, 0, 0, 0.2); border-radius: 5px; }
+
+/* LED de visibilité (rouge / ambre / verte) */
+.led { flex: none; width: 12px; height: 12px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, 0.5); }
+.led[data-visibility='private'] { background: var(--led-private); box-shadow: 0 0 6px var(--led-private); }
+.led[data-visibility='friends'] { background: var(--led-friends); box-shadow: 0 0 6px var(--led-friends); }
+.led[data-visibility='public'] { background: var(--led-public); box-shadow: 0 0 6px var(--led-public); }
+
+/* ---------- Plaque sombre ---------- */
+.plate {
+  display: grid; gap: 0.45rem;
+  padding: 0.75rem;
+  color: var(--text);
+  background: #141418;
+  border-radius: 8px;
+}
+.track-title { margin: 0; font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.track-owner { font-size: 0.8rem; color: var(--text-muted); }
+.track-owner b { color: var(--text); font-weight: 500; }
+
+.status { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.badge-visibility, .badge-shared {
+  padding: 0.1rem 0.5rem; font-size: 0.72rem; font-weight: 600;
+  border-radius: 999px; border: 1px solid currentColor;
+}
+.badge-visibility[data-visibility='private'] { color: var(--led-private); }
+.badge-visibility[data-visibility='friends'] { color: var(--led-friends); }
+.badge-visibility[data-visibility='public'] { color: var(--led-public); }
+.badge-shared { color: #c9a3e3; }
+
+/* potards : BPM et tonalité */
+.knobs { display: flex; justify-content: space-around; padding: 0.3rem 0; }
+.knob-block { display: grid; justify-items: center; gap: 0.2rem; }
+.knob {
+  position: relative; width: 34px; height: 34px; border-radius: 50%;
+  background: #2b2b31; border: 2px solid #55555f;
+}
+.knob::after { /* repère du potard */
+  content: ''; position: absolute; left: 50%; top: 3px;
+  width: 3px; height: 11px; margin-left: -1.5px; border-radius: 2px;
+  background: var(--accent); transform: rotate(35deg); transform-origin: 50% 13px;
+}
+.knob.off::after { background: #55555f; transform: rotate(-120deg); }
+.knob-value { font-size: 0.8rem; font-weight: 600; }
+
+.tags { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.chip { padding: 0.1rem 0.45rem; font-size: 0.72rem; color: var(--accent); background: transparent; border: 1px solid var(--border); border-radius: 999px; }
+.chip-button { cursor: pointer; font-weight: 500; }
+.chip-button:hover { border-color: var(--accent); background: rgba(242, 177, 52, 0.12); }
+
+/* ---------- Partages, infos fichier ---------- */
+.track-shares { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; font-size: 0.75rem; }
+.shares-label { font-weight: 700; }
+.share-chip {
+  display: inline-flex; align-items: center; gap: 0.2rem;
+  padding: 0.1rem 0.2rem 0.1rem 0.5rem;
+  color: var(--text); background: #141418; border-radius: 999px;
+}
+.share-remove { padding: 0 0.35rem; font-size: 0.7rem; color: var(--text-muted); background: transparent; border-radius: 999px; }
+.share-remove:hover:not(:disabled) { color: var(--danger); background: var(--danger-bg); }
+
+.track-meta {
+  margin: 0; font-size: 0.7rem; font-weight: 500; /* pas d'opacité : le texte doit rester lisible sur toutes les couleurs */
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+/* ---------- Réglages du propriétaire ---------- */
+.controls { display: flex; gap: 0.35rem; }
+.visibility-select { flex: 1; min-width: 0; padding: 0.35rem 0.4rem; font-size: 0.8rem; }
+.visibility-select[data-visibility='private'] { border-color: var(--led-private); }
+.visibility-select[data-visibility='friends'] { border-color: var(--led-friends); }
+.visibility-select[data-visibility='public'] { border-color: var(--led-public); }
+
+.btn-icon { display: flex; padding: 0.4rem; color: var(--text); background: #141418; border: 1px solid transparent; }
+.btn-icon:hover:not(:disabled), .btn-icon.active { background: #26262c; border-color: var(--accent); }
+.btn-delete:hover:not(:disabled) { color: var(--danger); border-color: var(--danger); background: #26262c; }
+svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---------- Interrupteur au pied ---------- */
+.footswitch-zone { display: grid; justify-items: center; gap: 0.3rem; margin-top: auto; padding-top: 0.2rem; }
+.play-led { width: 9px; height: 9px; border-radius: 50%; background: #5a1d1d; border: 1px solid rgba(0, 0, 0, 0.5); }
+.play-led.on { background: #ff4d42; box-shadow: 0 0 8px #ff4d42; }
+.footswitch {
+  display: flex; align-items: center; justify-content: center;
+  width: 50px; height: 50px; padding: 0;
+  color: #2a2a2a; background: #d6d6d6;
+  border: 4px solid #8a8a8a; border-radius: 50%;
+}
+.footswitch:hover:not(:disabled) { background: #ececec; }
+.footswitch:active { transform: scale(0.95); }
+.footswitch.active { background: #f2f2f2; border-color: var(--accent); }
+.footswitch svg { width: 18px; height: 18px; fill: currentColor; stroke: none; }
+.footswitch.active svg { fill: none; stroke: currentColor; stroke-width: 3; }
+.footswitch-label { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+
+/* ---------- Formulaire d'édition (pédale élargie) ---------- */
+.edit-form {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 0.8rem;
+  padding: 0.6rem 0.9rem 0.9rem;
+  color: var(--text); background: var(--surface); border-radius: 8px;
+}
+.edit-form label { margin: 0.4rem 0; font-size: 0.85rem; }
+.edit-form .field-title, .edit-form .field-tags, .edit-form .field-error, .edit-actions { grid-column: 1 / -1; }
+.edit-actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.4rem; }
+.btn-cancel { color: var(--accent); background: transparent; border: 1px solid var(--border); }
+.btn-cancel:hover:not(:disabled) { background: var(--surface-2); }
+
+@media (max-width: 560px) {
+  .edit-form { grid-template-columns: 1fr; }
+}
